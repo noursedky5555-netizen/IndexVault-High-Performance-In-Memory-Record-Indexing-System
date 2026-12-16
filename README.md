@@ -1,77 +1,94 @@
+![IndexVault logo](cmd/gui/assets/indexvault-logo.svg)
+
 # IndexVault
 
-IndexVault is a complete Go university project for the in-memory indexing of records (Chapter 10, Section 10.4, Project 64).
+IndexVault is a Go desktop application for in-memory record indexing (Chapter 10, Section 10.4, Project 64). The Fyne desktop GUI is the primary interface; the CLI remains an optional fallback.
 
 ## Features
 
-- Custom open-addressed hash table using FNV-1a hashing and Robin Hood collision resolution
-- Dynamic resizing at 70 percent load factor
-- Backward-shift deletion without permanent tombstones
-- Unique-key insertion and consistent record storage
-- Lookup statistics and search history
-- CSV import/export
-- Desktop Fyne GUI and command-line fallback
-- Unit, integration, race, benchmark, and large-dataset tests
+- Original navy-and-blue IndexVault wordmark and application icon
+- Custom Robin Hood open-addressed hash table using FNV-1a hashing
+- Unique-key insertion, indexed lookup, and backward-shift deletion
+- Dynamic resizing before the table exceeds 70% load
+- Separate record storage with stable IDs and locations
+- Live dashboard, record table, and slot-by-slot index visualization
+- CSV import and export through native file dialogs
+- Runtime lookup comparison against Go map and linear search
+- CLI fallback, unit and UI interaction tests, race tests, and Go benchmarks
 
-## Technology Stack
-
-- Go
-- Custom hash table
-- Fyne v2
-- Go testing package
-
-## Project Structure
-
-```text
-cmd/cli/main.go
-cmd/gui/main.go
-internal/index/
-internal/storage/
-internal/record/
-internal/service/
-tests/integration_test.go
-benchmarks/benchmark_test.go
-docs/
-```
-
-## Run
+## Desktop application
 
 ```powershell
-go mod tidy
-go run ./cmd/cli
 go run ./cmd/gui
 ```
 
-The CLI accepts `insert`, `search`, `delete`, `list`, `stats`, `clear`, `export`, `import`, and `quit`.
+The window contains Dashboard, Insert Record, Search Record, Delete Record, Records, Index Visualization, Benchmarks, and About screens. Insert, lookup, deletion, CSV operations, visualization, and measured benchmarks call the Go implementation directly.
 
-## Test
+Fyne uses native GLFW/OpenGL bindings on Windows. The application source and all core logic are Go; building its native desktop driver requires a working 64-bit C compiler for the bindings. With Scoop's MinGW-w64 installed, for example:
 
 ```powershell
+$prefix = scoop prefix mingw-winlibs
+$env:PATH = "$prefix\bin;" + $env:PATH
+$env:CC = "$prefix\bin\gcc.exe"
+$env:CXX = "$prefix\bin\g++.exe"
+go run ./cmd/gui
+```
+
+## CLI fallback
+
+```powershell
+go run ./cmd/cli
+```
+
+Commands: `insert`, `search`, `delete`, `list`, `stats`, `clear`, `export`, `import`, and `quit`.
+
+## Build and test
+
+```powershell
+go build ./...
 go test ./...
 go test -race ./...
 go test ./benchmarks -run '^$' -bench 'Benchmark' -benchmem -count=1
 ```
 
-## Complexity
+The GUI's widget interactions are also covered using Fyne's test driver (`go test -tags ci ./cmd/gui`).
 
-- Insert: expected and amortized average O(1); worst case O(n), resizing amortizes to O(1).
-- Successful lookup: expected O(1); worst case O(n).
-- Unsuccessful lookup: expected O(1); worst case O(n).
-- Delete: expected O(1); backward shifting can cost O(n) for a cluster; average Robin Hood probe behavior is better.
-- Resize: O(n) rehashing per resize.
+## Algorithms and complexity
 
-## Benchmarks
+- **Insert:** expected O(1); worst case O(n). Resizing is O(n) and amortized across inserts.
+- **Lookup:** expected O(1); worst case O(n).
+- **Delete:** expected O(1); backward shifting is O(cluster length), worst case O(n).
+- **Resize:** O(n) to rehash occupied slots.
 
-The benchmark suite provides real measurements for the custom table, Go's built-in map, and linear search. Run it on the target machine rather than copying example values into documentation.
+The Robin Hood rule places the farther-probed entry first and moves the displaced entry forward. Find can stop when it reaches an empty slot or a slot whose probe distance is smaller than the search distance. Backward-shift deletion repairs the probe cluster without tombstones.
 
-## Seven-Member Responsibility Breakdown
+The Benchmarks screen builds matching datasets and runs calibrated Go measurements for the custom index, Go's built-in map, and linear search. Results are measured on the current machine and are not hardcoded. `go test ./benchmarks -bench ...` provides a separate reproducible test-benchmark suite.
+
+## Project structure
+
+```text
+cmd/
+  cli/                 Optional terminal fallback
+  gui/                 Fyne desktop app, screens, theme, and original SVG assets
+internal/
+  benchmark/           Runtime lookup measurements
+  index/               Hashing, Robin Hood table, resize, and deletion
+  record/              Record data type
+  service/              Shared business operations and CSV support
+  storage/              Record locations and storage
+tests/                  Core integration tests
+benchmarks/              Go testing benchmarks
+docs/                    Architecture, algorithms, testing, and IEEE summary
+```
+
+## Seven-member responsibility breakdown
 
 1. Hash table and index structure
 2. Record storage
 3. Insertion and duplicate prevention
 4. Lookup
 5. Deletion and backward shifting
-6. Fyne GUI and visualization
+6. Desktop GUI and user experience
 7. Integration, tests, benchmarks, and documentation
 
-These are assigned responsibilities for collaboration; one checkout may contain contributions made by a single account.
+These are collaboration roles, not a claim that seven accounts contributed to this checkout.
