@@ -267,7 +267,7 @@ func setStatus(label *canvas.Text, message string, success bool) {
 
 func recordCellText(row int, records []record.Record, column int) string {
 	if row == 0 {
-		return []string{"Key", "Record ID", "Name", "Location"}[column]
+		return []string{"Key", "Record ID", "Name", "Storage location"}[column]
 	}
 	if row-1 >= len(records) {
 		return ""

@@ -1,8 +1,14 @@
 # Algorithms
 
+## Keys and positions
+
+A key is text. It is not replaced by its hash or by the record ID. The app trims leading and trailing spaces, then uses the key text to calculate a starting hash-table slot.
+
+Each record also has an automatically assigned ID and a storage location. The hash-table slot is a third, separate position. The GUI labels these separately so the key, ID, and locations are easy to tell apart.
+
 ## Hashing
 
-The implementation uses FNV-1a over the UTF-8 key bytes. The 64-bit hash is reduced with modulo the table capacity to select a home slot.
+The implementation uses FNV-1a over the UTF-8 key bytes. It reduces the 64-bit hash modulo the table capacity to select the key's first slot. This slot is not the record's storage location.
 
 ## Robin Hood Hashing
 

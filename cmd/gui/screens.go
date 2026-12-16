@@ -95,7 +95,7 @@ func (ui *desktopUI) refreshOccupancyGrid() {
 }
 
 func (ui *desktopUI) insertScreen() fyne.CanvasObject {
-	key := field("Key", "Unique record key")
+	key := field("Key", "Enter a unique key, e.g. 1")
 	name := field("Record name", "Name")
 	data := widget.NewMultiLineEntry()
 	ui.insertKey = key
@@ -121,7 +121,8 @@ func (ui *desktopUI) insertScreen() fyne.CanvasObject {
 			ui.report(friendlyError(err), false)
 			return
 		}
-		setStatus(message, fmt.Sprintf("Record inserted at index location %d.", record.Location), true)
+		setStatus(message, fmt.Sprintf("Inserted key %q · Record ID %d · storage location %d.",
+			record.Key, record.ID, record.Location), true)
 		ui.report("Inserted record "+record.Key, true)
 		key.SetText("")
 		name.SetText("")
@@ -141,6 +142,7 @@ func (ui *desktopUI) insertScreen() fyne.CanvasObject {
 			widget.NewFormItem("Name", name),
 			widget.NewFormItem("Additional information", data),
 		),
+		widget.NewLabel("Keys are text (leading and trailing spaces are trimmed). Record ID and hash-table slot are separate values."),
 		widget.NewLabel("Enter submits from the key or name field. In the information box, use Shift+Enter to submit."),
 		buttons, message,
 	)
@@ -148,7 +150,7 @@ func (ui *desktopUI) insertScreen() fyne.CanvasObject {
 }
 
 func (ui *desktopUI) searchScreen() fyne.CanvasObject {
-	key := field("Search key", "Enter an exact key")
+	key := field("Search key", "Enter the exact key, e.g. 1")
 	ui.searchKey = key
 	message := statusLabel()
 	ui.searchStatus = message
@@ -160,8 +162,8 @@ func (ui *desktopUI) searchScreen() fyne.CanvasObject {
 			ui.refreshDashboard()
 			return
 		}
-		setStatus(message, fmt.Sprintf("Record ID %d  ·  index location %d\nName: %s\nInformation: %s",
-			record.ID, location, record.Name, record.Data), true)
+		setStatus(message, fmt.Sprintf("Key: %q  ·  Record ID: %d  ·  storage location: %d\nName: %s\nInformation: %s",
+			record.Key, record.ID, location, record.Name, record.Data), true)
 		ui.report("Found record "+record.Key, true)
 		ui.refreshDashboard()
 	})
@@ -188,7 +190,7 @@ func (ui *desktopUI) searchScreen() fyne.CanvasObject {
 }
 
 func (ui *desktopUI) deleteScreen() fyne.CanvasObject {
-	key := field("Delete key", "Enter the key to remove")
+	key := field("Delete key", "Enter the exact key")
 	ui.deleteKey = key
 	message := statusLabel()
 	ui.deleteStatus = message
@@ -251,7 +253,9 @@ func (ui *desktopUI) recordsScreen() fyne.CanvasObject {
 	refreshButton.Importance = widget.LowImportance
 	ui.recordRefresh = refreshButton
 	tableArea := container.NewBorder(
-		container.NewVBox(widget.NewLabelWithStyle("Current records", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		container.NewVBox(
+			widget.NewLabelWithStyle("Current records", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+			widget.NewLabel("Record ID is assigned by the app. Storage location and hash-table slot are different; see Index Visualization for slots."),
 			container.NewHBox(importButton, exportButton, layout.NewSpacer(), refreshButton)),
 		nil, nil, nil, ui.recordTable,
 	)
@@ -306,14 +310,14 @@ func (ui *desktopUI) openCSVExport() {
 }
 
 func (ui *desktopUI) visualizationScreen() fyne.CanvasObject {
-	explanation := widget.NewLabel("Robin Hood insertion lets an entry with a longer probe distance take a slot from an entry closer to home. Deletion shifts entries back until the next entry is already at its home position.")
+	explanation := widget.NewLabel("Keys are text. A hash picks a starting table slot; if it is taken, the table checks nearby slots. Robin Hood hashing shares out long searches. Storage location points to the record and is different from the table slot.")
 	explanation.Wrapping = fyne.TextWrapWord
 	header := container.NewGridWithColumns(5,
-		widget.NewLabelWithStyle("Slot", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		widget.NewLabelWithStyle("Table slot", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		widget.NewLabelWithStyle("State", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		widget.NewLabelWithStyle("Key", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		widget.NewLabelWithStyle("Probe distance", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		widget.NewLabelWithStyle("Record location", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		widget.NewLabelWithStyle("Storage location", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 	)
 	ui.slotList = widget.NewList(
 		func() int { return len(ui.slots) },
@@ -336,7 +340,7 @@ func (ui *desktopUI) visualizationScreen() fyne.CanvasObject {
 			}
 		},
 	)
-	legend := widget.NewLabel("Probe distance is the number of linear positions from a key's original hash slot.")
+	legend := widget.NewLabel("Probe distance is how many slots a key moved from its first choice. Deletion shifts nearby entries back to keep searches working.")
 	subtleText(legend)
 	return pagePanel(container.NewBorder(
 		container.NewVBox(explanation, header, widget.NewSeparator()),
@@ -348,7 +352,7 @@ func (ui *desktopUI) aboutScreen() fyne.CanvasObject {
 	logo := brandLockup()
 	description := widget.NewLabel("A Go desktop application for indexing records in memory. A custom open-addressed table maps unique keys to record locations; the separate storage layer retains record details.")
 	description.Wrapping = fyne.TextWrapWord
-	algorithm := widget.NewLabel("Algorithms: FNV-1a hashing, Robin Hood displacement, and backward-shift deletion. The table starts with 16 slots and doubles automatically when the next insertion reaches the 70% load threshold. The core is shared by the GUI and optional CLI.")
+	algorithm := widget.NewLabel("Keys are treated as text. FNV-1a turns a key into a starting table slot. Robin Hood hashing handles collisions, and backward-shift deletion keeps the remaining keys searchable. The table starts with 16 slots and doubles when an insertion reaches 70% full.")
 	algorithm.Wrapping = fyne.TextWrapWord
 	team := widget.NewLabel("Team responsibilities\n1. Hash table and index structure\n2. Record storage\n3. Insertion and duplicate prevention\n4. Lookup\n5. Deletion and backward shifting\n6. Desktop GUI and user experience\n7. Integration, tests, benchmarks, and documentation")
 	team.Wrapping = fyne.TextWrapWord

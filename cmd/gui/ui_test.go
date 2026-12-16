@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -118,6 +119,45 @@ func TestNavigationAndInsertValidation(t *testing.T) {
 	ui.insertName.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnter})
 	if ui.service.Count() != 1 {
 		t.Fatal("Enter in the name field did not submit the insert form")
+	}
+}
+
+func TestNumericKeysAreNotRecordIDsOrLocations(t *testing.T) {
+	testApp := test.NewApp()
+	defer testApp.Quit()
+	window := test.NewWindow(widget.NewLabel("IndexVault test"))
+	ui := newDesktopUI(window, service.New())
+
+	for _, entry := range []struct {
+		key  string
+		name string
+	}{
+		{key: "key = 1", name: "Text key"},
+		{key: "1", name: "Numeric-looking key"},
+	} {
+		ui.insertKey.SetText(entry.key)
+		ui.insertName.SetText(entry.name)
+		test.Tap(ui.insertButton)
+	}
+
+	records := ui.service.Records()
+	if len(records) != 2 {
+		t.Fatalf("record count = %d, want 2", len(records))
+	}
+	if records[0].Key != "key = 1" || records[1].Key != "1" {
+		t.Fatalf("keys changed during insertion: %q, %q", records[0].Key, records[1].Key)
+	}
+	if records[0].ID != 1 || records[1].ID != 2 || records[0].Location != 0 || records[1].Location != 1 {
+		t.Fatalf("record IDs and storage locations are not separate: %+v", records)
+	}
+	if got := recordCellText(0, records, 3); got != "Storage location" {
+		t.Fatalf("records table location header = %q", got)
+	}
+
+	ui.searchKey.SetText("1")
+	test.Tap(ui.searchButton)
+	if !strings.Contains(ui.searchStatus.Text, `Key: "1"`) || !strings.Contains(ui.searchStatus.Text, "Record ID: 2") {
+		t.Fatalf("search did not distinguish key from record ID: %q", ui.searchStatus.Text)
 	}
 }
 
