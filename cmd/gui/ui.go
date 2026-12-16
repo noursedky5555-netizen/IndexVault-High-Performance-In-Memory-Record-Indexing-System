@@ -92,10 +92,6 @@ func (ui *desktopUI) Show() {
 }
 
 func (ui *desktopUI) buildShell() {
-	logo := canvas.NewImageFromResource(fyne.NewStaticResource("indexvault-logo.svg", logoSVG))
-	logo.FillMode = canvas.ImageFillContain
-	logo.SetMinSize(fyne.NewSize(196, 48))
-
 	navItems := make([]fyne.CanvasObject, 0, len(navigationPages()))
 	for _, page := range navigationPages() {
 		spec := page
@@ -107,7 +103,7 @@ func (ui *desktopUI) buildShell() {
 		ui.navigation[spec.title] = button
 		navItems = append(navItems, button)
 	}
-	sidebarContent := container.NewVBox(logo, widget.NewSeparator(), container.NewVBox(navItems...))
+	sidebarContent := container.NewVBox(brandLockup(), widget.NewSeparator(), container.NewVBox(navItems...))
 	sidebarFooter := widget.NewLabel("Project 64  ·  Go / Fyne")
 	sidebarFooter.TextStyle = fyne.TextStyle{Italic: true}
 	sidebar := container.NewBorder(nil, sidebarFooter, nil, nil, sidebarContent)
@@ -230,6 +226,16 @@ func panelBackground() *canvas.Rectangle {
 
 func pagePanel(content fyne.CanvasObject) *fyne.Container {
 	return container.NewMax(panelBackground(), container.NewPadded(content))
+}
+
+func brandLockup() fyne.CanvasObject {
+	icon := canvas.NewImageFromResource(fyne.NewStaticResource("indexvault-icon.svg", iconSVG))
+	icon.FillMode = canvas.ImageFillContain
+	icon.SetMinSize(fyne.NewSize(48, 48))
+	wordmark := canvas.NewText("IndexVault", colorNavy)
+	wordmark.TextSize = 22
+	wordmark.TextStyle = fyne.TextStyle{Bold: true}
+	return container.NewHBox(icon, wordmark)
 }
 
 func subtleText(label *widget.Label) {

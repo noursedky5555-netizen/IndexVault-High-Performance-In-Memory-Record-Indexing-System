@@ -173,6 +173,7 @@ func (ui *desktopUI) searchScreen() fyne.CanvasObject {
 			search,
 			clear,
 		),
+		message,
 	))
 	return container.NewVBox(keyCard)
 }
@@ -332,9 +333,7 @@ func (ui *desktopUI) visualizationScreen() fyne.CanvasObject {
 }
 
 func (ui *desktopUI) aboutScreen() fyne.CanvasObject {
-	logo := canvas.NewImageFromResource(fyne.NewStaticResource("indexvault-logo.svg", logoSVG))
-	logo.FillMode = canvas.ImageFillContain
-	logo.SetMinSize(fyne.NewSize(230, 54))
+	logo := brandLockup()
 	description := widget.NewLabel("A Go desktop application for indexing records in memory. A custom open-addressed table maps unique keys to record locations; the separate storage layer retains record details.")
 	description.Wrapping = fyne.TextWrapWord
 	algorithm := widget.NewLabel("Algorithms: FNV-1a hashing, Robin Hood displacement, resizing at a 70% load threshold, and backward-shift deletion. The core is shared by the GUI and optional CLI.")

@@ -9,9 +9,6 @@ import (
 	"indexvault/internal/service"
 )
 
-//go:embed assets/indexvault-logo.svg
-var logoSVG []byte
-
 //go:embed assets/indexvault-icon.svg
 var iconSVG []byte
 

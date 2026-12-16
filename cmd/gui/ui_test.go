@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -61,6 +62,9 @@ func TestDesktopRecordWorkflow(t *testing.T) {
 	if ui.searchStatus.Text == "" || ui.service.Stats().SuccessfulLookups != 1 {
 		t.Fatalf("search did not update result or statistics: %q %+v", ui.searchStatus.Text, ui.service.Stats())
 	}
+	if !containsCanvasObject(ui.pages["Search Record"], ui.searchStatus) {
+		t.Fatal("search result feedback is not part of the visible screen")
+	}
 	ui.searchKey.SetText("missing")
 	test.Tap(ui.searchButton)
 	if ui.service.Stats().FailedLookups != 1 {
@@ -105,4 +109,20 @@ func TestNavigationAndInsertValidation(t *testing.T) {
 	if ui.insertKey.Text != "" || ui.insertName.Text != "" {
 		t.Fatal("clear button did not clear the form")
 	}
+}
+
+func containsCanvasObject(root, target fyne.CanvasObject) bool {
+	if root == target {
+		return true
+	}
+	container, ok := root.(*fyne.Container)
+	if !ok {
+		return false
+	}
+	for _, child := range container.Objects {
+		if containsCanvasObject(child, target) {
+			return true
+		}
+	}
+	return false
 }
