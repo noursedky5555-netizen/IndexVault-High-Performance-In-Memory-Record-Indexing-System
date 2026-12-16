@@ -41,7 +41,7 @@ func (t *HashTable) Insert(key string, location int) error {
 	if _, found := t.Find(key); found {
 		return ErrDuplicate
 	}
-	if float64(t.count+1)/float64(len(t.slots)) > t.maxLoad {
+	if float64(t.count+1)/float64(len(t.slots)) >= t.maxLoad {
 		if err := t.resize(len(t.slots) * 2); err != nil {
 			return err
 		}

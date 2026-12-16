@@ -29,6 +29,19 @@ func (s *Storage) Add(r record.Record) record.Record {
 	return r
 }
 
+func (s *Storage) AddRestored(r record.Record) (record.Record, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r.ID <= s.nextID {
+		return record.Record{}, errors.New("restored record ID is not increasing")
+	}
+	r.Location = len(s.records)
+	s.records = append(s.records, r)
+	s.nextID = r.ID
+	s.count++
+	return r, nil
+}
+
 func (s *Storage) Get(location int) (record.Record, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -53,6 +66,24 @@ func (s *Storage) Delete(location int) error {
 	}
 	s.records[location].Key = ""
 	s.count--
+	return nil
+}
+
+func (s *Storage) Restore(location int, r record.Record) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if location < 0 || location >= len(s.records) {
+		return ErrNotFound
+	}
+	if s.records[location].Key != "" {
+		return errors.New("storage location is occupied")
+	}
+	r.Location = location
+	s.records[location] = r
+	s.count++
+	if r.ID > s.nextID {
+		s.nextID = r.ID
+	}
 	return nil
 }
 
@@ -95,4 +126,20 @@ func (s *Storage) ReplaceAll(records []record.Record) {
 			s.nextID = r.ID
 		}
 	}
+}
+
+func (s *Storage) NextID() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.nextID
+}
+
+func (s *Storage) SetNextID(id int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id < s.nextID {
+		return errors.New("next record ID cannot be lower than an active ID")
+	}
+	s.nextID = id
+	return nil
 }

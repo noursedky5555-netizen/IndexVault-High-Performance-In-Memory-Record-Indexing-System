@@ -30,6 +30,7 @@ type IndexService struct {
 	storage         *storage.Storage
 	stats           Stats
 	persistencePath string
+	sequence        uint64
 }
 
 func New() *IndexService {
@@ -47,7 +48,6 @@ func (s *IndexService) Insert(key, name, data string) (record.Record, error) {
 	if _, found := s.table.Find(key); found {
 		return record.Record{}, index.ErrDuplicate
 	}
-	before := s.storage.All()
 	r := s.storage.Add(record.Record{Key: key, Name: name, Data: data})
 	if err := s.table.Insert(key, r.Location); err != nil {
 		if rollbackErr := s.storage.Delete(r.Location); rollbackErr != nil {
@@ -55,9 +55,12 @@ func (s *IndexService) Insert(key, name, data string) (record.Record, error) {
 		}
 		return record.Record{}, err
 	}
-	if err := s.persistLocked(); err != nil {
-		if rollbackErr := s.restoreLocked(before); rollbackErr != nil {
-			return record.Record{}, errors.Join(err, fmt.Errorf("restore in-memory records: %w", rollbackErr))
+	if err := s.appendJournalLocked(journalEvent{Operation: "insert", Record: &r}); err != nil {
+		if !s.table.Delete(key) {
+			return record.Record{}, errors.Join(err, errors.New("rollback could not remove the inserted index entry"))
+		}
+		if rollbackErr := s.storage.Delete(r.Location); rollbackErr != nil {
+			return record.Record{}, errors.Join(err, fmt.Errorf("rollback inserted record: %w", rollbackErr))
 		}
 		return record.Record{}, err
 	}
@@ -87,7 +90,6 @@ func (s *IndexService) Delete(key string) (record.Record, error) {
 	if !found {
 		return record.Record{}, index.ErrNotFound
 	}
-	before := s.storage.All()
 	r, err := s.storage.Get(location)
 	if err != nil {
 		return record.Record{}, err
@@ -98,9 +100,12 @@ func (s *IndexService) Delete(key string) (record.Record, error) {
 	if err := s.storage.Delete(location); err != nil {
 		return record.Record{}, err
 	}
-	if err := s.persistLocked(); err != nil {
-		if rollbackErr := s.restoreLocked(before); rollbackErr != nil {
-			return record.Record{}, errors.Join(err, fmt.Errorf("restore in-memory records: %w", rollbackErr))
+	if err := s.appendJournalLocked(journalEvent{Operation: "delete", Key: key}); err != nil {
+		if rollbackErr := s.storage.Restore(location, r); rollbackErr != nil {
+			return record.Record{}, errors.Join(err, fmt.Errorf("restore deleted record: %w", rollbackErr))
+		}
+		if rollbackErr := s.table.Insert(key, location); rollbackErr != nil {
+			return record.Record{}, errors.Join(err, fmt.Errorf("restore deleted index entry: %w", rollbackErr))
 		}
 		return record.Record{}, err
 	}
@@ -143,12 +148,13 @@ func (s *IndexService) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	before := s.storage.All()
+	beforeNextID := s.storage.NextID()
 	beforeStats := s.stats
 	s.table = index.NewHashTable(initialIndexCapacity)
 	s.storage.Clear()
 	s.stats = Stats{}
-	if err := s.persistLocked(); err != nil {
-		if rollbackErr := s.restoreLocked(before); rollbackErr != nil {
+	if err := s.appendJournalLocked(journalEvent{Operation: "clear"}); err != nil {
+		if rollbackErr := s.restoreLocked(before, beforeNextID); rollbackErr != nil {
 			return errors.Join(err, fmt.Errorf("restore in-memory records: %w", rollbackErr))
 		}
 		s.stats = beforeStats

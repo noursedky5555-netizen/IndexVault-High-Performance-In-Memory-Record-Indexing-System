@@ -15,14 +15,18 @@ func TestDesktopRecordWorkflow(t *testing.T) {
 	defer testApp.Quit()
 	window := test.NewWindow(widget.NewLabel("IndexVault test"))
 	ui := newDesktopUI(window, service.New())
+	if ui.capacityValue.Text != "16" || ui.loadValue.Text != "0.0%" {
+		t.Fatalf("initial dashboard metrics: capacity=%q load=%q", ui.capacityValue.Text, ui.loadValue.Text)
+	}
 
 	ui.navigate("Insert Record")
 	ui.insertKey.SetText("student-42")
 	ui.insertName.SetText("Alex")
 	ui.insertData.SetText("Computer science")
 	ui.insertKey.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
-	if ui.service.Count() != 1 || ui.totalValue.Text != "1" {
-		t.Fatalf("insert did not update record count and dashboard: count=%d dashboard=%q", ui.service.Count(), ui.totalValue.Text)
+	if ui.service.Count() != 1 || ui.totalValue.Text != "1" || ui.capacityValue.Text != "16" || ui.loadValue.Text == "0.0%" {
+		t.Fatalf("insert did not update dashboard metrics: count=%d total=%q capacity=%q load=%q",
+			ui.service.Count(), ui.totalValue.Text, ui.capacityValue.Text, ui.loadValue.Text)
 	}
 	record := ui.service.Records()[0]
 	if record.Location < 0 {

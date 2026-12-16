@@ -105,6 +105,12 @@ func TestPersistentDeleteRollsBackWhenSavingFails(t *testing.T) {
 	if _, err := svc.Insert("key", "Name", "data"); err != nil {
 		t.Fatal(err)
 	}
+	if err := svc.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path + ".journal"); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
@@ -124,6 +130,69 @@ func TestPersistentDeleteRollsBackWhenSavingFails(t *testing.T) {
 	got, _, err := svc.Lookup("key")
 	if err != nil || got.Data != "data" {
 		t.Fatalf("failed persistence lost the record: %+v, %v", got, err)
+	}
+}
+
+func TestPersistentSnapshotSkipsAlreadyCompactedJournalEvents(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "records.json")
+	svc, err := NewPersistent(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inserted, err := svc.Insert("key", "Name", "data")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldJournal, err := os.ReadFile(path + ".journal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".journal", oldJournal, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := NewPersistent(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reopened.Count() != 1 {
+		t.Fatalf("replayed compacted journal duplicated records: count=%d", reopened.Count())
+	}
+	got, _, err := reopened.Lookup(inserted.Key)
+	if err != nil || got.ID != inserted.ID || got.Data != inserted.Data {
+		t.Fatalf("record changed while skipping compacted events: %+v, %v", got, err)
+	}
+}
+
+func TestPersistentNextIDSurvivesDeletingHighestID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "records.json")
+	svc, err := NewPersistent(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, err := svc.Insert("last", "Last record", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Delete(last.Key); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Save(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := NewPersistent(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := reopened.Insert("next", "Next record", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.ID != last.ID+1 {
+		t.Fatalf("new record ID=%d, want %d", next.ID, last.ID+1)
 	}
 }
 

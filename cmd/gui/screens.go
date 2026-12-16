@@ -348,7 +348,7 @@ func (ui *desktopUI) aboutScreen() fyne.CanvasObject {
 	logo := brandLockup()
 	description := widget.NewLabel("A Go desktop application for indexing records in memory. A custom open-addressed table maps unique keys to record locations; the separate storage layer retains record details.")
 	description.Wrapping = fyne.TextWrapWord
-	algorithm := widget.NewLabel("Algorithms: FNV-1a hashing, Robin Hood displacement, and backward-shift deletion. The table starts with 16 slots and doubles automatically before exceeding a 70% load. The core is shared by the GUI and optional CLI.")
+	algorithm := widget.NewLabel("Algorithms: FNV-1a hashing, Robin Hood displacement, and backward-shift deletion. The table starts with 16 slots and doubles automatically when the next insertion reaches the 70% load threshold. The core is shared by the GUI and optional CLI.")
 	algorithm.Wrapping = fyne.TextWrapWord
 	team := widget.NewLabel("Team responsibilities\n1. Hash table and index structure\n2. Record storage\n3. Insertion and duplicate prevention\n4. Lookup\n5. Deletion and backward shifting\n6. Desktop GUI and user experience\n7. Integration, tests, benchmarks, and documentation")
 	team.Wrapping = fyne.TextWrapWord

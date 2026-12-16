@@ -57,6 +57,35 @@ func TestResizePreservesData(t *testing.T) {
 	}
 }
 
+func TestResizeAtSeventyPercentThreshold(t *testing.T) {
+	table := index.NewHashTable(10)
+	for i := 0; i < 6; i++ {
+		if err := table.Insert(fmt.Sprintf("before-%d", i), i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if table.Capacity() != 10 {
+		t.Fatalf("capacity at 60%% load=%d, want 10", table.Capacity())
+	}
+	if err := table.Insert("threshold", 6); err != nil {
+		t.Fatal(err)
+	}
+	if table.Capacity() != 20 {
+		t.Fatalf("capacity at 70%% threshold=%d, want 20", table.Capacity())
+	}
+	if table.Count() != 7 {
+		t.Fatalf("record count after resize=%d, want 7", table.Count())
+	}
+	for i := 0; i < 6; i++ {
+		if location, found := table.Find(fmt.Sprintf("before-%d", i)); !found || location != i {
+			t.Fatalf("record %d lost during resize: location=%d found=%v", i, location, found)
+		}
+	}
+	if location, found := table.Find("threshold"); !found || location != 6 {
+		t.Fatalf("threshold record lost during resize: location=%d found=%v", location, found)
+	}
+}
+
 func TestCollisionsAndDeleteShift(t *testing.T) {
 	table := index.NewHashTable(8)
 	keys := []string{"alpha", "beta", "gamma", "delta", "epsilon"}

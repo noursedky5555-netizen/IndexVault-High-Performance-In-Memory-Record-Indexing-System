@@ -36,7 +36,7 @@ func main() {
 	}
 
 	ui := newDesktopUI(window, svc)
-	ui.report(fmt.Sprintf("Records are saved automatically to %s", dataPath), true)
+	ui.report(fmt.Sprintf("Changes are journaled to %s.journal; a snapshot is written on close", dataPath), true)
 	window.SetCloseIntercept(func() {
 		if err := svc.Save(); err != nil {
 			confirm := dialog.NewConfirm(
