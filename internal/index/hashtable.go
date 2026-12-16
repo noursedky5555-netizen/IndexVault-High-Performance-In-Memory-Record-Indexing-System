@@ -38,27 +38,30 @@ func (t *HashTable) LoadFactor() float64 {
 }
 
 func (t *HashTable) Insert(key string, location int) error {
-	if t.LoadFactor() >= t.maxLoad {
-		t.resize(len(t.slots) * 2)
+	if _, found := t.Find(key); found {
+		return ErrDuplicate
 	}
-	home := int(Hash(key) % uint64(len(t.slots)))
-	entry := Slot{Occupied: true, Key: key, Location: location, Hash: Hash(key), ProbeDistance: 0}
+	if float64(t.count+1)/float64(len(t.slots)) > t.maxLoad {
+		if err := t.resize(len(t.slots) * 2); err != nil {
+			return err
+		}
+	}
+	hash := Hash(key)
+	entry := Slot{Occupied: true, Key: key, Location: location, Hash: hash}
+	pos := int(hash % uint64(len(t.slots)))
 
 	for i := 0; i < len(t.slots); i++ {
-		entry.ProbeDistance = i
-		pos := (home + i) % len(t.slots)
+		entry.ProbeDistance = ProbeDistance(entry.Hash, pos, len(t.slots))
 		if !t.slots[pos].Occupied {
 			t.slots[pos] = entry
 			t.count++
 			return nil
 		}
-		if t.slots[pos].Key == key {
-			return ErrDuplicate
-		}
-		currentDistance := (pos - int(t.slots[pos].Hash%uint64(len(t.slots))) + len(t.slots)) % len(t.slots)
+		currentDistance := ProbeDistance(t.slots[pos].Hash, pos, len(t.slots))
 		if entry.ProbeDistance > currentDistance {
 			entry, t.slots[pos] = t.slots[pos], entry
 		}
+		pos = (pos + 1) % len(t.slots)
 	}
 	return ErrDuplicate
 }
@@ -67,11 +70,12 @@ func (t *HashTable) Find(key string) (int, bool) {
 	home := int(Hash(key) % uint64(len(t.slots)))
 	for i := 0; i < len(t.slots); i++ {
 		pos := (home + i) % len(t.slots)
-		if !t.slots[pos].Occupied {
+		slot := t.slots[pos]
+		if !slot.Occupied || slot.ProbeDistance < i {
 			return 0, false
 		}
-		if t.slots[pos].Key == key {
-			return t.slots[pos].Location, true
+		if slot.Key == key {
+			return slot.Location, true
 		}
 	}
 	return 0, false
@@ -88,10 +92,11 @@ func (t *HashTable) Delete(key string) bool {
 	pos := -1
 	for i := 0; i < len(t.slots); i++ {
 		candidate := (home + i) % len(t.slots)
-		if !t.slots[candidate].Occupied {
+		slot := t.slots[candidate]
+		if !slot.Occupied || slot.ProbeDistance < i {
 			return false
 		}
-		if t.slots[candidate].Key == key {
+		if slot.Key == key {
 			pos = candidate
 			break
 		}
@@ -104,12 +109,11 @@ func (t *HashTable) Delete(key string) bool {
 	t.count--
 	next := (pos + 1) % len(t.slots)
 	for t.slots[next].Occupied {
-		homeNext := int(t.slots[next].Hash % uint64(len(t.slots)))
-		if (next-homeNext+len(t.slots))%len(t.slots) == 0 {
+		if t.slots[next].ProbeDistance == 0 {
 			break
 		}
 		t.slots[pos] = t.slots[next]
-		t.slots[pos].ProbeDistance = (pos - homeNext + len(t.slots)) % len(t.slots)
+		t.slots[pos].ProbeDistance--
 		t.slots[next] = Slot{}
 		pos = next
 		next = (next + 1) % len(t.slots)
@@ -117,32 +121,42 @@ func (t *HashTable) Delete(key string) bool {
 	return true
 }
 
-func (t *HashTable) resize(newCapacity int) {
+func (t *HashTable) resize(newCapacity int) error {
+	if newCapacity <= len(t.slots) {
+		return errors.New("hash table capacity cannot grow further")
+	}
 	oldSlots := t.slots
+	oldCount := t.count
 	t.slots = make([]Slot, newCapacity)
 	t.count = 0
 	for _, slot := range oldSlots {
 		if slot.Occupied {
-			_ = t.insertRehash(slot.Key, slot.Location)
+			if err := t.insertRehash(slot.Key, slot.Location); err != nil {
+				t.slots = oldSlots
+				t.count = oldCount
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 func (t *HashTable) insertRehash(key string, location int) error {
-	home := int(Hash(key) % uint64(len(t.slots)))
-	entry := Slot{Occupied: true, Key: key, Location: location, Hash: Hash(key)}
+	hash := Hash(key)
+	entry := Slot{Occupied: true, Key: key, Location: location, Hash: hash}
+	pos := int(hash % uint64(len(t.slots)))
 	for i := 0; i < len(t.slots); i++ {
-		entry.ProbeDistance = i
-		pos := (home + i) % len(t.slots)
+		entry.ProbeDistance = ProbeDistance(entry.Hash, pos, len(t.slots))
 		if !t.slots[pos].Occupied {
 			t.slots[pos] = entry
 			t.count++
 			return nil
 		}
-		currentDistance := (pos - int(t.slots[pos].Hash%uint64(len(t.slots))) + len(t.slots)) % len(t.slots)
+		currentDistance := ProbeDistance(t.slots[pos].Hash, pos, len(t.slots))
 		if entry.ProbeDistance > currentDistance {
 			entry, t.slots[pos] = t.slots[pos], entry
 		}
+		pos = (pos + 1) % len(t.slots)
 	}
 	return ErrDuplicate
 }

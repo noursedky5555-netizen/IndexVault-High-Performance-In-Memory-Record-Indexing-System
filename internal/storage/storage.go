@@ -13,6 +13,7 @@ type Storage struct {
 	mu      sync.RWMutex
 	records []record.Record
 	nextID  int
+	count   int
 }
 
 func New() *Storage { return &Storage{records: make([]record.Record, 0)} }
@@ -24,6 +25,7 @@ func (s *Storage) Add(r record.Record) record.Record {
 	r.ID = s.nextID
 	r.Location = len(s.records)
 	s.records = append(s.records, r)
+	s.count++
 	return r
 }
 
@@ -46,7 +48,11 @@ func (s *Storage) Delete(location int) error {
 	if location < 0 || location >= len(s.records) {
 		return ErrNotFound
 	}
+	if s.records[location].Key == "" {
+		return ErrNotFound
+	}
 	s.records[location].Key = ""
+	s.count--
 	return nil
 }
 
@@ -65,13 +71,7 @@ func (s *Storage) All() []record.Record {
 func (s *Storage) Count() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	count := 0
-	for _, r := range s.records {
-		if r.Key != "" {
-			count++
-		}
-	}
-	return count
+	return s.count
 }
 
 func (s *Storage) Clear() {
@@ -79,4 +79,5 @@ func (s *Storage) Clear() {
 	defer s.mu.Unlock()
 	s.records = s.records[:0]
 	s.nextID = 0
+	s.count = 0
 }

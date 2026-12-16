@@ -60,7 +60,8 @@ func main() {
 			for _, r := range svc.Records() {
 				fmt.Printf("%d | %s | %s | %s | location=%d\n", r.ID, r.Key, r.Name, r.Data, r.Location)
 			}
-			fmt.Printf("Count=%d Capacity=%d Load=%.2f\n", svc.Count(), svc.Table.Capacity(), svc.Table.LoadFactor())
+			count, capacity, load := svc.IndexMetrics()
+			fmt.Printf("Count=%d Capacity=%d Load=%.2f\n", count, capacity, load)
 		case "stats":
 			fmt.Printf("%+v\n", svc.Stats())
 		case "clear":

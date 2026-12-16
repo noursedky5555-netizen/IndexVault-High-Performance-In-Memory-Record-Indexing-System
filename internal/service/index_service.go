@@ -23,13 +23,13 @@ type Stats struct {
 
 type IndexService struct {
 	mu      sync.RWMutex
-	Table   *index.HashTable
-	Storage *storage.Storage
+	table   *index.HashTable
+	storage *storage.Storage
 	stats   Stats
 }
 
 func New() *IndexService {
-	return &IndexService{Table: index.NewHashTable(8), Storage: storage.New()}
+	return &IndexService{table: index.NewHashTable(8), storage: storage.New()}
 }
 
 func (s *IndexService) Insert(key, name, data string) (record.Record, error) {
@@ -40,10 +40,14 @@ func (s *IndexService) Insert(key, name, data string) (record.Record, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	location := s.Storage.Count()
-	r := s.Storage.Add(record.Record{Key: key, Name: name, Data: data, Location: location})
-	if err := s.Table.Insert(key, r.Location); err != nil {
-		s.Storage.Delete(r.Location)
+	if _, found := s.table.Find(key); found {
+		return record.Record{}, index.ErrDuplicate
+	}
+	r := s.storage.Add(record.Record{Key: key, Name: name, Data: data})
+	if err := s.table.Insert(key, r.Location); err != nil {
+		if rollbackErr := s.storage.Delete(r.Location); rollbackErr != nil {
+			return record.Record{}, errors.Join(err, rollbackErr)
+		}
 		return record.Record{}, err
 	}
 	return r, nil
@@ -52,11 +56,12 @@ func (s *IndexService) Insert(key, name, data string) (record.Record, error) {
 func (s *IndexService) Lookup(key string) (record.Record, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	location, found := s.Table.Find(strings.TrimSpace(key))
+	key = strings.TrimSpace(key)
+	location, found := s.table.Find(key)
 	s.stats.SearchHistory = append(s.stats.SearchHistory, key)
 	if found {
 		s.stats.SuccessfulLookups++
-		r, err := s.Storage.Get(location)
+		r, err := s.storage.Get(location)
 		return r, location, err
 	}
 	s.stats.FailedLookups++
@@ -66,23 +71,47 @@ func (s *IndexService) Lookup(key string) (record.Record, int, error) {
 func (s *IndexService) Delete(key string) (record.Record, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	location, found := s.Table.Find(strings.TrimSpace(key))
+	key = strings.TrimSpace(key)
+	location, found := s.table.Find(key)
 	if !found {
 		return record.Record{}, index.ErrNotFound
 	}
-	r, err := s.Storage.Get(location)
+	r, err := s.storage.Get(location)
 	if err != nil {
 		return record.Record{}, err
 	}
-	if err := s.Storage.Delete(location); err != nil {
+	if !s.table.Delete(key) {
+		return record.Record{}, index.ErrNotFound
+	}
+	if err := s.storage.Delete(location); err != nil {
 		return record.Record{}, err
 	}
-	s.Table.Delete(strings.TrimSpace(key))
 	return r, nil
 }
 
-func (s *IndexService) Records() []record.Record { return s.Storage.All() }
-func (s *IndexService) Count() int               { return s.Storage.Count() }
+func (s *IndexService) Records() []record.Record {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.storage.All()
+}
+
+func (s *IndexService) Count() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.storage.Count()
+}
+
+func (s *IndexService) IndexMetrics() (count, capacity int, load float64) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.table.Count(), s.table.Capacity(), s.table.LoadFactor()
+}
+
+func (s *IndexService) IndexSlots() []index.Slot {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.table.Slots()
+}
 
 func (s *IndexService) Stats() Stats {
 	s.mu.RLock()
@@ -95,8 +124,8 @@ func (s *IndexService) Stats() Stats {
 func (s *IndexService) Clear() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.Table = index.NewHashTable(8)
-	s.Storage.Clear()
+	s.table = index.NewHashTable(8)
+	s.storage.Clear()
 	s.stats = Stats{}
 }
 
@@ -105,9 +134,13 @@ func (s *IndexService) ExportCSV(path string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	w := csv.NewWriter(f)
-	defer w.Flush()
+	writeErr := s.ExportCSVTo(f)
+	closeErr := f.Close()
+	return errors.Join(writeErr, closeErr)
+}
+
+func (s *IndexService) ExportCSVTo(output io.Writer) error {
+	w := csv.NewWriter(output)
 	if err := w.Write([]string{"key", "name", "data"}); err != nil {
 		return err
 	}
@@ -116,6 +149,7 @@ func (s *IndexService) ExportCSV(path string) error {
 			return err
 		}
 	}
+	w.Flush()
 	return w.Error()
 }
 
@@ -124,8 +158,13 @@ func (s *IndexService) ImportCSV(path string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
-	r := csv.NewReader(f)
+	count, importErr := s.ImportCSVFrom(f)
+	closeErr := f.Close()
+	return count, errors.Join(importErr, closeErr)
+}
+
+func (s *IndexService) ImportCSVFrom(input io.Reader) (int, error) {
+	r := csv.NewReader(input)
 	header, err := r.Read()
 	if err != nil {
 		return 0, err
@@ -142,13 +181,14 @@ func (s *IndexService) ImportCSV(path string) (int, error) {
 		if err != nil {
 			return imported, err
 		}
-		if len(row) < 3 {
-			continue
+		if len(row) != 3 {
+			return imported, errors.New("CSV records must contain key,name,data columns")
 		}
 		_, err = s.Insert(row[0], row[1], row[2])
-		if err == nil {
-			imported++
+		if err != nil {
+			return imported, err
 		}
+		imported++
 	}
 	return imported, nil
 }
