@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IndexVault — Full Project Report / التقرير الكامل للمشروع</title>
+<style>
+@page { size: A4; margin: 18mm 17mm 19mm; }
+* { box-sizing: border-box; }
+body { color: #202b39; font: 10.5pt/1.5 "Segoe UI", Tahoma, Arial, sans-serif; margin: 0 auto; max-width: 900px; }
+h1,h2,h3 { color: #142b4a; line-height: 1.25; }
+h1 { font-size: 25pt; margin: 8px 0; }
+h2 { border-bottom: 1px solid #d5dee8; font-size: 16pt; margin: 24px 0 9px; padding-bottom: 5px; }
+h3 { font-size: 12pt; margin: 17px 0 6px; }
+p { margin: 6px 0 10px; }
+ul,ol { margin: 5px 0 12px; padding-left: 22px; }
+li { margin: 3px 0; }
+code,pre { font: 9pt/1.45 Consolas, "Courier New", monospace; }
+code { background: #eef2f6; padding: 1px 3px; }
+pre { background: #eef2f6; border-left: 3px solid #6d91b8; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+table { border-collapse: collapse; margin: 9px 0 15px; width: 100%; }
+th,td { border: 1px solid #d5dee8; padding: 6px 8px; text-align: left; vertical-align: top; }
+th { background: #edf2f7; color: #142b4a; }
+.cover { align-items: center; border-bottom: 3px solid #142b4a; display: flex; gap: 16px; margin: 0 0 18px; padding: 12px 0 18px; }
+.mark { flex: 0 0 64px; height: 64px; }
+.subtitle,.muted { color: #647386; }
+.callout { background: #f2f6fa; border-left: 4px solid #6d91b8; margin: 10px 0; padding: 9px 12px; }
+.warning { background: #fbf3f1; border-left: 4px solid #a84949; }
+.small { font-size: 9pt; }
+.break { break-before: page; page-break-before: always; }
+.rtl { direction: rtl; text-align: right; font-family: "Segoe UI", Tahoma, Arial, sans-serif; line-height: 1.8; }
+.rtl h1,.rtl h2,.rtl h3 { text-align: right; }
+.rtl ul,.rtl ol { padding-left: 0; padding-right: 22px; }
+.rtl th,.rtl td { text-align: right; }
+.rtl pre,.rtl code { direction: ltr; text-align: left; unicode-bidi: isolate; }
+.rtl .callout { border-left: 0; border-right: 4px solid #6d91b8; }
+.rtl .cover { flex-direction: row; }
+.rtl .roster { direction: ltr; }
+@media print { body { max-width: none; } a { color: inherit; text-decoration: none; } }
+</style>
+</head>
+<body>
+<section>
+<header class="cover">
+<svg class="mark" viewBox="0 0 64 64" role="img" aria-label="IndexVault logo">
+<rect width="64" height="64" rx="4" fill="#142b4a"/>
+<path d="M12 15h34M12 24h24M12 33h18M12 42h17" stroke="#dce8f4" stroke-width="3" stroke-linecap="round"/>
+<circle cx="43" cy="42" r="10" fill="#6d91b8" stroke="#f5f7fa" stroke-width="2"/>
+<path d="m50.5 49.5 7 7" stroke="#f5f7fa" stroke-width="4" stroke-linecap="round"/>
+</svg>
+<div>
+<h1>IndexVault — Full Project Report</h1>
+<div class="subtitle">System design · implementation · verification · team report</div>
+<div class="small muted">Go 1.25 · Fyne v2.8.5 · Robin Hood Hashing · December 2026</div>
+</div>
+</header>
+
+<h2>Executive summary</h2>
+<p>IndexVault is an educational Go desktop application that stores user records in memory and retrieves them by unique text keys. Its central component is a custom open-addressed hash table implementing Robin Hood Hashing. The index maps keys to storage locations; a separate slice-backed storage layer owns record IDs and fields. The Fyne desktop GUI exposes record management, live index inspection, measured lookup comparisons, CSV import/export, and persistent local data.</p>
+<p>The implementation emphasizes explainability: the source separates the record model, storage, hashing/index, service rules, persistence, user interface, benchmarks, and tests. The GUI is the primary workflow; the CLI is an optional in-memory client.</p>
+
+<h2>Project goals and scope</h2>
+<ul>
+<li>Provide a usable desktop window rather than presenting a terminal as the main product.</li>
+<li>Implement a custom hash table with collision handling, Robin Hood displacement, resizing, lookup, and backward-shift deletion.</li>
+<li>Keep the key, record ID, storage location, and table slot distinct.</li>
+<li>Use one shared service layer from the GUI and CLI.</li>
+<li>Persist GUI changes and recover them after restart.</li>
+<li>Expose actual data and actual benchmark timings; do not substitute hardcoded demo values.</li>
+<li>Keep the implementation in Go. The Windows Fyne desktop driver uses CGO and needs a 64-bit C compiler at build time.</li>
+</ul>
+
+<h2>Team roster</h2>
+<table class="roster">
+<thead><tr><th>Team member</th><th>Student ID</th></tr></thead>
+<tbody>
+<tr><td>Nour Eldin Yasser Mahmoud</td><td>792400778</td></tr>
+<tr><td>MennaAllah Abobakr</td><td>692400598</td></tr>
+<tr><td>Jana Khaled</td><td>692400599</td></tr>
+<tr><td>Habiba Abdelaziz</td><td>692400605</td></tr>
+<tr><td>Malak Ali</td><td>692400607</td></tr>
+<tr><td>Ali Akram</td><td>692400632</td></tr>
+<tr><td>Atef Abdelrahim</td><td>692400373</td></tr>
+</tbody>
+</table>
+<p class="small muted">This report lists the supplied team roster without assigning implementation credit or individual responsibilities.</p>
+
+<h2>Architecture</h2>
+<pre>Fyne GUI (cmd/gui) ─────────┐
+                            ├─> IndexService
+Optional CLI (cmd/cli) ────┘       ├─ custom HashTable: key -> location
+                                   ├─ Storage: location -> Record
+                                   └─ persistence: JSON snapshot + event journal
+
+Benchmark package: custom index vs Go map vs linear scan
+Tests: package tests + integration + headless GUI + scale verification</pre>
+<p><code>IndexService</code> is the boundary for business operations. It serializes mutating operations with a mutex and maintains the relationship between the hash table and storage. The UI queries immutable/copy snapshots for rendering.</p>
+
+<h2>Data model and invariants</h2>
+<table><thead><tr><th>Field/value</th><th>Definition</th><th>Invariant or behavior</th></tr></thead><tbody>
+<tr><td>Key</td><td>Unique user-supplied text.</td><td>Leading/trailing whitespace is trimmed; it is not converted into an integer.</td></tr>
+<tr><td>Record ID</td><td>Sequence assigned by storage.</td><td>Survives persistence; individual deletes do not reuse IDs; clear resets the sequence.</td></tr>
+<tr><td>Storage location</td><td>Position in the record slice.</td><td>Allows O(1) record retrieval; may be compacted during restore.</td></tr>
+<tr><td>Table slot</td><td>Position in the hash table.</td><td>Derived from hash and probing; independent of ID and storage position.</td></tr>
+<tr><td>Probe distance</td><td>Steps from key's home slot.</td><td>Maintained after swaps, resize, and backward shifts; enables early-stop lookup.</td></tr>
+</tbody></table>
+
+<h2 class="break">Algorithm design</h2>
+<h3>Hash and home position</h3>
+<p><code>internal/index/hash.go</code> computes 64-bit FNV-1a on the UTF-8 bytes of the key. For table capacity <code>m</code>, the first candidate is:</p>
+<pre>home(key) = Hash(key) mod m</pre>
+<p>FNV-1a is a deterministic non-cryptographic hash. It is suitable here for demonstrating index placement, not for passwords or adversarially secure hashing.</p>
+
+<h3>Robin Hood insertion</h3>
+<ol>
+<li>Search for the exact key first; duplicates are rejected before slot mutation.</li>
+<li>Calculate the home slot and set the incoming probe distance to zero.</li>
+<li>At an occupied slot, compare the incoming distance with the resident distance.</li>
+<li>If the incoming entry has travelled farther, swap it with the resident. Continue probing with the displaced entry.</li>
+<li>Insert into the first empty slot and update the count.</li>
+</ol>
+<p>This does not eliminate collisions. It shares long probe distances among entries and preserves the ordering used by early-stop lookup.</p>
+
+<h3>Lookup</h3>
+<p>Start at the key's home position and scan in circular order. Stop with “not found” if a slot is empty or if the resident's probe distance is less than the query's current distance. Otherwise compare key strings and continue. Finding the key returns its storage location, which the service uses to read the complete record.</p>
+
+<h3>Growth policy</h3>
+<p>The service starts with 16 slots. A table's maximum load factor is 0.70. Before insertion, if <code>(count + 1) / capacity &gt;= 0.70</code>, the table doubles. Existing key/location pairs are reinserted into the new table and their new slots and distances are recalculated. This starts small and grows on demand; the scaling test reaches one million records subject to available memory.</p>
+
+<h3>Backward-shift deletion</h3>
+<p>After locating a key, clear its slot, then inspect the following slot in circular order. While the next entry is occupied and has a positive probe distance, shift it into the vacancy, decrement its distance, and advance the vacancy. Stop at an empty slot or an entry at home. No tombstone markers remain in the cluster.</p>
+
+<h3>Complexity</h3>
+<table><thead><tr><th>Operation</th><th>Expected / amortized</th><th>Worst case</th></tr></thead><tbody>
+<tr><td>Find</td><td>O(1) at moderate load</td><td>O(n)</td></tr>
+<tr><td>Insert</td><td>Amortized O(1), with a resize occasionally</td><td>O(n)</td></tr>
+<tr><td>Resize</td><td>Occasional operation</td><td>O(n) reinsertions</td></tr>
+<tr><td>Delete</td><td>O(1) plus the affected cluster</td><td>O(n)</td></tr>
+<tr><td>Storage get by location</td><td>O(1)</td><td>O(1)</td></tr>
+</tbody></table>
+
+<h2>Implementation map</h2>
+<table><thead><tr><th>Path</th><th>Responsibility</th></tr></thead><tbody>
+<tr><td><code>cmd/gui/main.go</code></td><td>App startup, icon/theme setup, persistent service initialization, window lifecycle, final snapshot save.</td></tr>
+<tr><td><code>cmd/gui/ui.go</code></td><td>UI shell, navigation, common status reporting, screen refresh and record-cell formatting.</td></tr>
+<tr><td><code>cmd/gui/screens.go</code></td><td>Dashboard, insert/search/delete/records/index/benchmark/about screens; CSV dialogs; confirmation flows.</td></tr>
+<tr><td><code>cmd/gui/theme.go</code></td><td>Palette and Fyne theme implementation.</td></tr>
+<tr><td><code>cmd/gui/benchmarks.go</code></td><td>Background benchmark execution and presentation of measured comparisons.</td></tr>
+<tr><td><code>cmd/gui/ui_test.go</code></td><td>Headless tests for GUI navigation, data operations, display refresh, Enter behavior, and clear PIN.</td></tr>
+<tr><td><code>cmd/gui/assets/</code>, <code>app_windows_amd64.rc</code>, <code>.syso</code></td><td>Original logo/icon assets and Windows executable resources.</td></tr>
+<tr><td><code>cmd/cli/main.go</code></td><td>Optional interactive in-memory command-line interface using the service.</td></tr>
+<tr><td><code>internal/record/record.go</code></td><td>Record data type and JSON field tags.</td></tr>
+<tr><td><code>internal/storage/storage.go</code></td><td>Thread-safe slice storage, ID assignment, locations, deletion, rollback restoration, and replacement.</td></tr>
+<tr><td><code>internal/index/hash.go</code>, <code>robinhood.go</code>, <code>hashtable.go</code></td><td>FNV-1a, probe distance, slots, insertion, early-stop lookup, resizing, copying slot snapshots, and backward-shift deletion.</td></tr>
+<tr><td><code>internal/service/index_service.go</code></td><td>Shared business rules, synchronization, stats, CSV, and transactional coordination of storage/index changes.</td></tr>
+<tr><td><code>internal/service/persistence.go</code></td><td>Snapshot validation, journal encoding/replay, sequence handling, compaction, and atomic writes.</td></tr>
+<tr><td><code>internal/service/persistence_test.go</code></td><td>Durability, recovery, corruption, and failure rollback cases.</td></tr>
+<tr><td><code>internal/benchmark/benchmark.go</code></td><td>Calibrated successful lookups for custom index, built-in map, and linear scan.</td></tr>
+<tr><td><code>internal/benchmark/benchmark_test.go</code></td><td>Validation of benchmark result shape and invalid-size rejection.</td></tr>
+<tr><td><code>tests/integration_test.go</code></td><td>Service/index integration, resize, collisions, deletion, and CSV behavior.</td></tr>
+<tr><td><code>benchmarks/benchmark_test.go</code></td><td>Go benchmark cases and 1K-to-1M data-integrity/scaling verification.</td></tr>
+<tr><td><code>docs/</code></td><td>Architecture, algorithm, test documentation, team guide, and this report.</td></tr>
+</tbody></table>
+
+<h2 class="break">Source-code walkthrough: every Go file</h2>
+<p>This chapter explains the actual Go implementation file by file, including the purpose of its types, functions, and tests. The excerpts are selected from the source rather than substitutes for it. Read the flow from the GUI or CLI into the shared service, then follow the service into the hash table and storage.</p>
+<pre>GUI button / CLI command
+        ↓
+IndexService validates, locks, coordinates changes
+        ├── HashTable maps key → storage location
+        └── Storage maps location → complete Record
+        ↓
+Persistent GUI: append a sequenced journal event</pre>
+
+<h3>1. Record model — <code>internal/record/record.go</code></h3>
+<p><code>Record</code> is the value passed between storage, service, and user interface. <code>ID</code> is the storage-assigned sequence number; <code>Key</code> is the unique text used for searches; <code>Name</code> and <code>Data</code> are user fields; and <code>Location</code> is the current position in storage. The JSON tags define the stable field names used in saved snapshots and journal events. A hash-table slot is deliberately not stored here: it can move after a resize or deletion.</p>
+
+<h3>2. Slice-backed storage — <code>internal/storage/storage.go</code></h3>
+<p><code>Storage</code> owns a record slice, a monotonically increasing ID, an active count, and an RWMutex. Its methods take a write lock for changes and a read lock for snapshots or queries.</p>
+<ul>
+<li><code>New</code> creates empty storage. <code>Add</code> assigns the next ID and a location equal to the slice length, appends the record, and increments the count.</li>
+<li><code>AddRestored</code> inserts a persisted record only when its ID increases, preserving ID order during journal replay. <code>Get</code> validates the location and rejects deleted entries.</li>
+<li><code>Delete</code> marks a slice entry inactive by blanking its key rather than shifting later records; this keeps existing locations stable. <code>Restore</code> fills such a vacant location for rollback and restores the active count.</li>
+<li><code>All</code> returns a new slice containing active records only. <code>Count</code> reads the active count. <code>Clear</code> empties storage and resets the ID sequence.</li>
+<li><code>ReplaceAll</code> rebuilds a compact slice, recalculates locations, and derives the greatest ID. <code>NextID</code> reads the sequence; <code>SetNextID</code> restores a saved sequence without allowing it to go below an active ID.</li>
+</ul>
+<p>That distinction explains why a deleted record can leave a storage-location gap while a saved-and-reopened set of active records can be compacted to new locations.</p>
+
+<h3>3. Hashing and Robin Hood table — <code>internal/index/hash.go</code>, <code>robinhood.go</code>, <code>hashtable.go</code></h3>
+<p><code>Hash</code> applies 64-bit FNV-1a to the key bytes. <code>ProbeDistance</code> computes circular distance from a key's home slot to its current position. <code>Slot</code> stores whether a slot is occupied, the key, storage location, cached hash, and probe distance. <code>HashTable</code> holds the slot slice, active count, and 0.70 maximum load.</p>
+<p><code>NewHashTable</code> enforces a minimum of eight slots and sets that load limit; the service's <code>New</code> chooses the required initial capacity of 16. <code>Capacity</code>, <code>Count</code>, and <code>LoadFactor</code> expose table metrics.</p>
+<p>The central loop in <code>Insert</code> is the Robin Hood rule:</p>
+<pre>currentDistance := ProbeDistance(t.slots[pos].Hash, pos, len(t.slots))
+if entry.ProbeDistance &gt; currentDistance {
+    entry, t.slots[pos] = t.slots[pos], entry
+}
+pos = (pos + 1) % len(t.slots)</pre>
+<p>When the incoming key has travelled farther than the resident, the two entries swap. The displaced resident becomes the new incoming entry and continues probing. Before that loop, <code>Insert</code> rejects duplicates and doubles the table if the next insertion would reach the load threshold. It increments the count only when an empty slot is filled. <code>insertRehash</code> uses the same placement rule without triggering another resize while existing entries are moved.</p>
+<p><code>Find</code> walks forward from the home slot. It returns not-found at an empty slot or when the resident's probe distance is smaller than the search distance: Robin Hood ordering proves the key cannot appear farther along that cluster. A match returns the storage location, not the record ID or slot number.</p>
+<p><code>Delete</code> finds the key using the same early-stop condition, opens a hole, and shifts following displaced entries backward while decrementing their distances. It stops at an empty slot or an entry at its home position; this keeps future early-stop searches valid without tombstones. <code>resize</code> allocates a larger slot array and reinserts active pairs so their positions and distances are recalculated; it restores the old array and count if rehashing fails. <code>Slots</code> returns a copy, so the GUI cannot mutate the live table through its visualization.</p>
+
+<h3>4. Business rules — <code>internal/service/index_service.go</code></h3>
+<p><code>IndexService</code> is the shared boundary used by the desktop UI and CLI. It owns the hash table and storage, coordinates them under a mutex, and tracks successful/failed lookup counts and search history. <code>New</code> creates both components with 16 initial slots.</p>
+<p><code>Insert</code> trims the key and name, rejects empty required fields, locks the service, and rejects duplicate keys. It then adds the record to storage and inserts its key/location into the index. If index insertion fails, storage is rolled back. If journaling fails, it removes the new index entry and record before returning the error. This order prevents a successful-looking half-insert.</p>
+<pre>r := s.storage.Add(record.Record{Key: key, Name: name, Data: data})
+if err := s.table.Insert(key, r.Location); err != nil {
+    if rollbackErr := s.storage.Delete(r.Location); rollbackErr != nil {
+        return record.Record{}, errors.Join(err, rollbackErr)
+    }
+    return record.Record{}, err
+}
+if err := s.appendJournalLocked(journalEvent{Operation: "insert", Record: &amp;r}); err != nil {
+    // remove the index entry and storage record before returning
+}</pre>
+<p><code>Lookup</code> trims the query, records it in search history, uses the custom table, updates the success/failure counter, and fetches the complete record from storage. <code>Delete</code> finds and reads the record, removes its index entry and storage entry, then journals the change; on journal failure it restores both sides. <code>Clear</code> resets the table, storage, and statistics, but saves enough prior state to roll back if persistence fails.</p>
+<p><code>Records</code>, <code>Count</code>, <code>IndexMetrics</code>, and <code>IndexSlots</code> expose storage or table snapshots for the UI. <code>Stats</code> copies the search-history slice so callers cannot change service-owned state.</p>
+<p><code>ExportCSV</code> opens a path and joins write and close errors; <code>ExportCSVTo</code> writes the header and active rows through Go's CSV writer, including correct quoting. <code>ImportCSV</code> opens and closes a path; <code>ImportCSVFrom</code> validates the header and each three-field row, then sends rows through the normal <code>Insert</code> rules. Import is incremental: if a later row fails, it returns the number already accepted along with the error.</p>
+
+<h3>5. Persistence — <code>internal/service/persistence.go</code></h3>
+<p><code>persistenceFile</code> describes the versioned JSON snapshot: format version, journal sequence, next ID, and records. <code>journalEvent</code> describes one sequenced insert, delete, or clear. <code>DefaultDataFilePath</code> finds the OS user configuration directory and adds <code>IndexVault/records.json</code>.</p>
+<ul>
+<li><code>NewPersistent</code> validates the path, creates a normal service, loads a snapshot if present, replays its journal, then compacts active records while preserving the next ID.</li>
+<li><code>readSnapshot</code> rejects malformed JSON, unknown fields, extra JSON values, unsupported versions, and non-not-found file errors instead of silently starting empty.</li>
+<li><code>loadSnapshot</code> validates trimmed key/name values, positive unique IDs, and duplicate keys while rebuilding both index and storage; it restores the saved next ID and sequence.</li>
+<li><code>replayJournal</code> checks nonzero, contiguous event sequence numbers, skips events already included in a snapshot, and applies only the next missing event. <code>applyJournalEvent</code> implements insert/delete/clear and rejects incomplete or unknown events.</li>
+<li><code>Save</code> takes the service read lock and calls <code>persistLocked</code>. That function encodes active records with compacted locations, atomically writes a snapshot, and then atomically empties the journal.</li>
+<li><code>appendJournalLocked</code> assigns the next sequence, appends one JSON line, syncs it to disk, and advances the in-memory sequence only on success. A write/sync/close failure attempts to truncate the partial append. <code>truncateJournal</code> performs that rollback and syncs it.</li>
+<li><code>atomicWrite</code> creates a temporary file beside the destination, writes and syncs it, closes it, then renames it into place; failed attempts remove the temporary file.</li>
+<li><code>restoreLocked</code> rebuilds a fresh table and compact storage from records while retaining the saved next ID.</li>
+</ul>
+<p>The journal is the durability point for each accepted GUI mutation; the snapshot is a compact checkpoint. The CLI calls <code>service.New()</code>, so it intentionally remains in-memory unless its startup code is changed to use <code>NewPersistent</code>.</p>
+
+<h3>6. Optional command-line client — <code>cmd/cli/main.go</code></h3>
+<p>The single <code>main</code> function creates an in-memory service and a buffered stdin reader, prints the supported commands, and loops over input. Its switch dispatches insert, search, delete, list, stats, clear, CSV export/import, and quit. Each data operation calls the same service methods used by the GUI; the CLI only handles prompts and text output. End-of-input exits the loop.</p>
+
+<h3>7. Desktop startup and visual theme — <code>cmd/gui/main.go</code>, <code>cmd/gui/theme.go</code></h3>
+<p><code>main</code> creates the Fyne app, installs the custom theme and embedded PNG icon, creates and sizes the main window, resolves the persistent file path, and opens <code>NewPersistent</code>. Either startup failure is sent to <code>showStartupError</code>, which displays an error dialog rather than presenting an empty database. After building the UI, the close interceptor calls <code>Save</code>; if it fails, it asks whether to close anyway and explains that successful changes were already journaled.</p>
+<p><code>indexVaultTheme.Color</code> returns the project palette for primary, background, foreground, buttons, hover, pressed, focus, separators, disabled text, and text on primary; unspecified colors fall through to Fyne's default. <code>Font</code>, <code>Icon</code>, and <code>Size</code> deliberately delegate to the default theme so the project changes colors without reimplementing standard assets or typography.</p>
+
+<h3>8. GUI shell and reusable helpers — <code>cmd/gui/ui.go</code></h3>
+<p><code>desktopUI</code> keeps references to the window, service, screen containers, navigation buttons, form fields, table/list widgets, and dashboard labels. These references let one operation refresh the views that depend on the changed data. <code>pageSpec</code> holds a page title, hint, and icon.</p>
+<ul>
+<li><code>navigationPages</code> defines the eight pages and their labels/icons. <code>newDesktopUI</code> initializes maps and active page, builds screens and shell, then populates the initial data view. <code>Show</code> starts the Fyne window event loop.</li>
+<li><code>buildShell</code> constructs the sidebar, branding, page header, content area, and status footer. <code>navigate</code> swaps the visible page, highlights the selected navigation button, updates title/help text, and refreshes the records or slot view when opened.</li>
+<li><code>report</code> updates the shared success/error status line. <code>refreshData</code> refreshes dashboard, active records, and slot snapshots; <code>refreshDashboard</code> reads service metrics and counters; <code>refreshSlotSnapshot</code> copies the live table slots.</li>
+<li><code>statCard</code>, <code>panelBackground</code>, and <code>pagePanel</code> build consistent white panels. <code>brandLockup</code> combines the embedded icon and wordmark. <code>subtleText</code>, <code>field</code>, <code>statusLabel</code>, and <code>setStatus</code> centralize small presentation patterns and feedback colors.</li>
+<li><code>recordCellText</code> maps a table row/column to its header or to the correct key, ID, name, or storage location; it never substitutes the hash-table slot for the storage location.</li>
+</ul>
+
+<h3>9. Screens and interaction handlers — <code>cmd/gui/screens.go</code></h3>
+<ul>
+<li><code>buildScreens</code> creates each of the eight screen objects and stores them by navigation title.</li>
+<li><code>dashboardScreen</code> creates live statistic cards and an occupancy strip. <code>refreshOccupancyGrid</code> groups the actual slot snapshot into up to 64 visible cells; a cell is marked occupied when its represented range contains an occupied table slot.</li>
+<li><code>insertScreen</code> builds key/name/information inputs and insert/clear buttons. Both key and name fields connect Enter to the insert button's actual handler. Successful insertion clears fields and refreshes views; validation failures are shown in the form and shared status line.</li>
+<li><code>searchScreen</code> calls <code>Lookup</code>, renders the record ID and storage location on success, and displays a not-found message otherwise. Both outcomes refresh lookup metrics. Enter submits the search.</li>
+<li><code>deleteScreen</code> validates that a key was entered, opens a confirmation dialog, and calls the service only after confirmation; success refreshes all views. Enter opens the same confirmation flow.</li>
+<li><code>recordsScreen</code> builds the four-column Fyne table and its import/export/delete-all/refresh controls. <code>requestClearAll</code> requires a dialog confirmation and the exact fixed PIN before <code>Clear</code>; the PIN is only an accidental-deletion check, not security.</li>
+<li><code>openCSVImport</code> and <code>openCSVExport</code> manage Fyne file dialogs, delegate CSV work to the service, close file handles, report errors, and refresh after imports. A partially successful import reports its accepted-row count.</li>
+<li><code>visualizationScreen</code> creates a virtualized list whose rows are populated from copied real slots, showing slot index, occupancy, key, probe distance, and storage location.</li>
+<li><code>aboutScreen</code> presents the brand, description, algorithm, technology, persistence, and team responsibility information. <code>friendlyError</code> converts duplicate and missing-required-field errors to user-friendly wording while retaining other error details.</li>
+</ul>
+
+<h3>10. GUI benchmark display — <code>cmd/gui/benchmarks.go</code></h3>
+<p><code>benchmarkScreen</code> disables its button while a benchmark runs in a goroutine, then uses <code>fyne.Do</code> to update widgets on the UI thread. It reports errors rather than fabricating a result. <code>renderBenchmarkResults</code> prints each implementation's measured nanoseconds per operation and operation count, and scales bars logarithmically so the linear scan remains visible beside faster methods.</p>
+
+<h3>11. Measurement engine — <code>internal/benchmark/benchmark.go</code></h3>
+<p><code>Measurement</code> holds the implementation name, ns/op, and operations; <code>Result</code> groups those measurements with the data-set size. <code>Run</code> rejects nonpositive sizes, builds the custom table and a Go map over the same generated keys, and uses Go's <code>testing.Benchmark</code> to calibrate each lookup loop. The custom index and map receive successful lookups; the linear-search control scans the generated slice. <code>lookupSink</code> and <code>runtime.KeepAlive</code> keep the result observable so the compiler cannot discard the work. The returned values are measured on the current machine, not hardcoded performance claims.</p>
+
+<h3>12. What every test file verifies</h3>
+<p><code>cmd/gui/ui_test.go</code> exercises the headless Fyne UI. <code>TestDesktopRecordWorkflow</code> checks initial metrics, Enter-to-insert, dashboard/table/slot updates, successful and failed search counters, and confirmation-gated deletion. <code>TestNavigationAndInsertValidation</code> checks all navigation buttons, invalid-input feedback, form clearing, and Enter in the name field. <code>TestNumericKeysAreNotRecordIDsOrLocations</code> proves a text key such as <code>"1"</code> remains distinct from sequential IDs and storage locations. <code>TestDeleteAllRequiresPINAndResetsApplication</code> proves a wrong PIN preserves data and the correct PIN resets records, metrics, slots, statistics, and the next ID. <code>containsCanvasObject</code> is a recursive test helper that verifies a feedback widget belongs to a screen tree.</p>
+<p><code>tests/integration_test.go</code> contains eight cross-component tests: <code>TestServiceInsertLookupDelete</code> checks the core workflow and duplicate rejection; <code>TestResizePreservesData</code> checks service-level growth; <code>TestResizeAtSeventyPercentThreshold</code> checks the exact pre-insert threshold and all key/location mappings; <code>TestCollisionsAndDeleteShift</code> checks lookup after deletion and reinsertion; <code>TestRobinHoodDisplacementAndDuplicateAtomicity</code> constructs chosen home slots to verify displacement and that duplicate insertion leaves slots untouched; <code>TestBackwardShiftAcrossWraparound</code> checks a cluster crossing the last-to-first slot boundary; <code>TestEmptyAndLargeIndex</code> checks empty behavior and 5,000 inserts; and <code>TestCSVImportExport</code> checks quoted CSV round-trip and duplicate rejection.</p>
+<p><code>internal/service/persistence_test.go</code> checks restart recovery and ID continuity (<code>TestPersistentServiceRestoresRecordsAndIDs</code>), insert/delete rollback when disk writes fail (<code>TestPersistentInsertRollsBackWhenSavingFails</code>, <code>TestPersistentDeleteRollsBackWhenSavingFails</code>), ignoring journal events already included in a snapshot (<code>TestPersistentSnapshotSkipsAlreadyCompactedJournalEvents</code>), preserving the next ID after deleting the highest-ID record (<code>TestPersistentNextIDSurvivesDeletingHighestID</code>), and rejecting corrupt data without overwriting it (<code>TestPersistentServiceRejectsCorruptFile</code>).</p>
+<p><code>internal/benchmark/benchmark_test.go</code> contains <code>TestRunReturnsMeasuredComparisons</code>, which checks the three positive measurements, and <code>TestRunRejectsInvalidSizes</code>, which checks rejection of size zero. <code>benchmarks/benchmark_test.go</code> supplies <code>benchmarkInsert</code> and <code>benchmarkLookup</code> helpers; <code>BenchmarkRobinHoodInsert1000</code> and <code>BenchmarkRobinHoodLookup10000</code> exercise the custom table; <code>BenchmarkBuiltInMapLookup10000</code> and <code>BenchmarkLinearSearchLookup10000</code> provide comparison cases; and <code>BenchmarkRobinHoodLookupByRecordCount</code> tests scaling. The scaling benchmark builds and validates record/index relationships at 1K, 10K, 100K, 500K, and 1M before timing lookups and reports allocations, capacity, and load.</p>
+
+<h3>Putting the code together</h3>
+<p>For an oral walkthrough, follow one successful insert: the Fyne callback calls <code>IndexService.Insert</code>; the service trims and validates user input; <code>Storage.Add</code> assigns an ID and location; <code>HashTable.Insert</code> calculates a hash, resolves collisions, and may resize; then the persistent service appends and syncs an insert event. A later search uses <code>HashTable.Find</code> to recover the location and <code>Storage.Get</code> to return the record. A delete first confirms in the UI, removes the index mapping, marks the storage position inactive, and journals the operation; after restart, snapshot loading plus journal replay rebuilds the same key-to-record relationship.</p>
+
+<h2>GUI and user workflows</h2>
+<ul>
+<li><strong>Dashboard:</strong> active record count, table capacity, load factor, lookup successes/failures, and a compact occupancy strip.</li>
+<li><strong>Insert:</strong> key, name, optional information, insert and clear actions, meaningful validation feedback; Enter submits from the key/name fields.</li>
+<li><strong>Search:</strong> exact text-key lookup and result including ID and storage location; lookup counters update on success and not-found.</li>
+<li><strong>Delete one:</strong> explicit confirmation before storage and index are modified.</li>
+<li><strong>Records:</strong> live table with key, ID, name, and storage location; refresh, import/export CSV, and delete-all control.</li>
+<li><strong>Index Visualization:</strong> one row for every real table slot with occupancy, key, probe distance, and storage location.</li>
+<li><strong>Benchmarks:</strong> calibrated comparison and logarithmic bars for actual measurements.</li>
+<li><strong>About:</strong> product identity, algorithm, technology, and team responsibility categories without claiming individual authorship.</li>
+</ul>
+<p>Delete-all requires the exact fixed PIN <code>1234</code>, clears records, lookup counters and IDs, restores capacity to 16, and journals the operation. This fixed PIN is visible in source and is only an accidental-deletion confirmation—not authentication, encryption, or a security control.</p>
+
+<h2 class="break">Persistence and failure handling</h2>
+<h3>Files and event sequence</h3>
+<p>For a persistent GUI service, the JSON snapshot lives at <code>UserConfigDir/IndexVault/records.json</code>; the append-only event file is <code>records.json.journal</code>. Each successful insert/delete/clear gets a sequence number. On startup, the service validates the snapshot, reconstructs the table, and replays contiguous newer events. If it finds unknown fields, invalid records, an unsupported version, or a sequence gap, it returns an error rather than accepting a partial restore.</p>
+<h3>Saving and rollback</h3>
+<p>Journal appends are synced to disk before a service mutation is reported successful. Insert/delete/clear preserve enough prior state to roll back on persistence failure. Snapshot saving writes a temporary file in the same directory, syncs and renames it, then clears the journal. The GUI attempts a final save when closing and asks before closing if that final save reports an error; prior successful updates were already journaled.</p>
+<h3>Scope and limitations</h3>
+<ul>
+<li>Data is in memory at runtime; capacity is constrained by machine memory. One million records is verified by the scaling benchmark, not an unlimited guarantee.</li>
+<li>FNV-1a is not cryptographic. The clear PIN is not a security boundary.</li>
+<li>The GUI's persistent service uses the config directory. The optional CLI currently constructs an in-memory service and does not automatically reopen the GUI's database.</li>
+<li>Hash-table behavior has expected constant-time operations under ordinary distributions; pathological collision patterns can make operations linear.</li>
+<li>Benchmark timings vary by machine, build mode, operating system, and background load.</li>
+<li>CSV import inserts rows incrementally; an error can occur after earlier rows have already been accepted. The UI reports the partial count.</li>
+</ul>
+
+<h2>Testing and benchmark evidence</h2>
+<p>Automated coverage includes unit/package tests, integration tests, persistence/recovery cases, headless GUI interactions, race detection, and large-index verification. The scaling benchmark sizes are 1,000, 10,000, 100,000, 500,000, and 1,000,000 records. For each data set, it checks record count, key-to-location lookup, stored key, and assigned ID before it starts timing lookups.</p>
+<p>The GUI benchmark compares the same successful key lookups across the custom table, Go map, and a linear scan. These are measurements from the current host, not stable universal performance claims. Record the output of a fresh run when presenting benchmark numbers.</p>
+
+<h2>Build and verification commands</h2>
+<h3>Windows desktop executable (PowerShell)</h3>
+<pre>$env:PATH = "D:\DevData\msys64\ucrt64\bin;" + $env:PATH
+$env:CC = "D:\DevData\msys64\ucrt64\bin\gcc.exe"
+New-Item -ItemType Directory -Force .\dist | Out-Null
+go build -ldflags="-H windowsgui" -o .\dist\IndexVault.exe .\cmd\gui</pre>
+<p class="small">Replace the sample compiler directory with the actual 64-bit MinGW-w64/GCC installation. Fyne's Windows desktop driver requires CGO and a 64-bit C compiler.</p>
+<h3>General checks</h3>
+<pre>go build ./...
+go test ./...
+go test -race ./...
+go vet ./...
+go test ./benchmarks -run '^$' -bench '^BenchmarkRobinHoodLookupByRecordCount$' -benchtime=100ms</pre>
+
+<h2>Conclusion</h2>
+<p>IndexVault combines an inspectable Robin Hood hash table with a separate record store, a shared Go service, a practical Fyne GUI, local recovery, and real benchmark/test workflows. The core design makes the key-to-location mapping explicit, while tests cover collisions, resize, deletion, recovery, UI integration, and large data. For a clear demonstration, trace a key from text input through the service and hash table to the record location, then explain how persistence reconstructs that relationship after restart.</p>
+</section>
+
+<section class="rtl break" lang="ar" dir="rtl">
+<header class="cover">
+<svg class="mark" viewBox="0 0 64 64" role="img" aria-label="شعار IndexVault">
+<rect width="64" height="64" rx="4" fill="#142b4a"/>
+<path d="M12 15h34M12 24h24M12 33h18M12 42h17" stroke="#dce8f4" stroke-width="3" stroke-linecap="round"/>
+<circle cx="43" cy="42" r="10" fill="#6d91b8" stroke="#f5f7fa" stroke-width="2"/>
+<path d="m50.5 49.5 7 7" stroke="#f5f7fa" stroke-width="4" stroke-linecap="round"/>
+</svg>
+<div>
+<h1>IndexVault — التقرير الكامل للمشروع</h1>
+<div class="subtitle">تصميم النظام · التنفيذ · التحقق · تقرير الفريق</div>
+<div class="small muted">Go 1.25 · Fyne v2.8.5 · Robin Hood Hashing · ديسمبر 2026</div>
+</div>
+</header>
+
+<h2>الملخص التنفيذي</h2>
+<p>IndexVault تطبيق مكتبي تعليمي مكتوب بلغة Go لحفظ سجلات في الذاكرة والبحث عنها بمفاتيح نصية فريدة. المكون المركزي هو جدول تجزئة مخصص مفتوح العناوين يطبق Robin Hood Hashing. يربط الفهرس المفاتيح بمواقع التخزين، بينما تحفظ طبقة مستقلة تستخدم شريحة سجلات تفاصيل السجل وIDs. تعرض واجهة Fyne إدارة السجلات ومخطط الفهرس الحي ومقارنات بحث مقاسة واستيراد وتصدير CSV وحفظاً محلياً دائماً.</p>
+<p>يفصل التنفيذ بين نموذج السجل والتخزين والتجزئة والخدمة والحفظ والواجهة والقياس والاختبارات حتى يسهل شرحه. الواجهة الرسومية هي الاستخدام الأساسي؛ واجهة CLI اختيارية وتعمل على بيانات داخل الذاكرة.</p>
+
+<h2>أهداف المشروع ونطاقه</h2>
+<ul>
+<li>توفير تطبيق نافذة مكتبي حقيقي بدلاً من تقديم الطرفية على أنها المنتج الأساسي.</li>
+<li>تنفيذ جدول تجزئة مخصص لمعالجة التصادمات وقاعدة Robin Hood والتوسعة والبحث والحذف بإزاحة العناصر للخلف.</li>
+<li>الفصل بين المفتاح وRecord ID وموقع التخزين وخانة الجدول.</li>
+<li>استعمال طبقة خدمة مشتركة من الواجهة الرسومية والطرفية.</li>
+<li>حفظ تغييرات GUI محلياً واستعادتها بعد إعادة التشغيل.</li>
+<li>عرض بيانات وقياسات فعلية بدلاً من أمثلة ثابتة.</li>
+<li>كتابة التطبيق بلغة Go. تعريف Fyne المكتبي في Windows يحتاج CGO ومترجم C ‏64-bit عند البناء.</li>
+</ul>
+
+<h2>أعضاء الفريق</h2>
+<table>
+<thead><tr><th>الاسم</th><th>الرقم الجامعي</th></tr></thead>
+<tbody>
+<tr><td>Nour Eldin Yasser Mahmoud</td><td>792400778</td></tr>
+<tr><td>MennaAllah Abobakr</td><td>692400598</td></tr>
+<tr><td>Jana Khaled</td><td>692400599</td></tr>
+<tr><td>Habiba Abdelaziz</td><td>692400605</td></tr>
+<tr><td>Malak Ali</td><td>692400607</td></tr>
+<tr><td>Ali Akram</td><td>692400632</td></tr>
+<tr><td>Atef Abdelrahim</td><td>692400373</td></tr>
+</tbody>
+</table>
+<p class="small muted">يعرض التقرير أسماء الفريق كما زود بها المستخدم، ولا ينسب تنفيذ أجزاء محددة إلى أفراد بعينهم.</p>
+
+<h2>المعمارية</h2>
+<pre>واجهة Fyne الرسومية (cmd/gui) ──┐
+                                ├─> IndexService
+واجهة CLI الاختيارية ───────────┘      ├─ HashTable مخصص: المفتاح ← الموقع
+                                       ├─ Storage: الموقع ← Record
+                                       └─ الحفظ: JSON snapshot + سجل journal
+
+حزمة Benchmark: الفهرس مقابل Go map والبحث الخطي
+الاختبارات: حزم وتكامل وواجهة بلا شاشة والتحقق من الأحجام الكبيرة</pre>
+<p>تعد <code>IndexService</code> طبقة العمليات. تسلسل العمليات التي تعدل البيانات بقفل، وتحافظ على العلاقة بين الفهرس والتخزين. تقرأ الواجهة لقطات أو نسخاً آمنة للعرض.</p>
+
+<h2>نموذج البيانات والثوابت</h2>
+<table><thead><tr><th>القيمة</th><th>التعريف</th><th>السلوك أو الثابت</th></tr></thead><tbody>
+<tr><td>Key / المفتاح</td><td>نص فريد يدخله المستخدم.</td><td>تحذف المسافات الخارجية ولا يتحول النص إلى رقم.</td></tr>
+<tr><td>Record ID</td><td>معرف يخصصه التخزين بالتتابع.</td><td>يبقى بعد الحفظ؛ الحذف الفردي لا يعيد استخدامه؛ المسح يعيد العداد.</td></tr>
+<tr><td>Storage location</td><td>موضع داخل شريحة السجلات.</td><td>يوفر وصولاً O(1)، وقد يعاد ضغطه عند الاستعادة.</td></tr>
+<tr><td>Table slot</td><td>موضع المفتاح في جدول التجزئة.</td><td>يحسب من التجزئة والفحص، وهو مستقل عن ID وموقع التخزين.</td></tr>
+<tr><td>Probe distance</td><td>عدد الخطوات من خانة البداية.</td><td>تحدث بعد التبديل والتوسعة والإزاحة للخلف وتسمح بالتوقف المبكر.</td></tr>
+</tbody></table>
+
+<h2 class="break">تصميم الخوارزمية</h2>
+<h3>التجزئة وخانة البداية</h3>
+<p>تحسب <code>internal/index/hash.go</code> تجزئة FNV-1a بعرض 64 بت على بايتات UTF-8 للمفتاح. إذا كانت سعة الجدول <code>m</code>، تكون خانة البداية:</p>
+<pre>home(key) = Hash(key) mod m</pre>
+<p>FNV-1a دالة تجزئة حتمية غير تشفيرية. تستخدم هنا لعرض مواضع الفهرس، وليس لحفظ كلمات المرور أو للحماية من مدخلات عدائية.</p>
+
+<h3>الإضافة بخوارزمية Robin Hood</h3>
+<ol>
+<li>يبحث الجدول عن المفتاح نفسه أولاً ويرفض التكرار قبل تعديل الخانات.</li>
+<li>يحسب خانة البداية ويبدأ مسافة الفحص بصفر.</li>
+<li>عند خانة مشغولة، يقارن مسافة العنصر القادم بمسافة العنصر الموجود.</li>
+<li>إذا كان القادم قد ابتعد أكثر، يتبادل العنصران موضعيهما، ثم يكمل العنصر المزاح الفحص.</li>
+<li>يضاف العنصر في أول خانة فارغة ويحدث عدد العناصر.</li>
+</ol>
+<p>لا تلغي هذه الخوارزمية التصادمات، بل توزع أطوال الفحص الطويلة وتحافظ على الترتيب الذي يسمح للبحث بالتوقف المبكر.</p>
+
+<h3>البحث</h3>
+<p>يبدأ البحث من خانة البداية ويتحرك بشكل دائري. يتوقف بعدم العثور إذا وصل لخانة فارغة أو إذا كانت مسافة العنصر الموجود أصغر من مسافة بحث المفتاح. وإلا يقارن النصوص ويكمل. عند العثور يعيد موقع التخزين، ثم تقرأ الخدمة السجل كاملاً من هناك.</p>
+
+<h3>سياسة التوسعة</h3>
+<p>تبدأ الخدمة بسعة 16 خانة. عامل التحميل الأقصى 0.70. قبل الإضافة، إذا كانت <code>(count + 1) / capacity &gt;= 0.70</code>، تتضاعف السعة. يعاد إدخال أزواج المفتاح والموقع إلى الجدول الجديد وتحسب الخانات والمسافات من جديد. يبدأ التطبيق صغيراً ثم يتوسع عند الحاجة؛ ويصل اختبار الحجم إلى مليون سجل وفق الذاكرة المتاحة.</p>
+
+<h3>الحذف بالإزاحة للخلف</h3>
+<p>بعد العثور على المفتاح تفرغ خانته، ثم تفحص الخانة التالية بشكل دائري. ما دام العنصر التالي مشغولاً ومسافة فحصه موجبة، ينقل إلى مكان الفراغ وتقل مسافته واحداً. يتوقف عند خانة فارغة أو عنصر موجود في خانة بدايته. لا يترك الحذف علامات tombstone.</p>
+
+<h3>التعقيد</h3>
+<table><thead><tr><th>العملية</th><th>المتوقع أو المتوسط</th><th>أسوأ حالة</th></tr></thead><tbody>
+<tr><td>Find</td><td>O(1) عند إشغال معتدل</td><td>O(n)</td></tr>
+<tr><td>Insert</td><td>متوسط O(1) مع توسعة متباعدة</td><td>O(n)</td></tr>
+<tr><td>Resize</td><td>عملية تحدث أحياناً</td><td>إعادة إدخال O(n)</td></tr>
+<tr><td>Delete</td><td>O(1) مع إزاحة المجموعة القريبة</td><td>O(n)</td></tr>
+<tr><td>الوصول للموقع في التخزين</td><td>O(1)</td><td>O(1)</td></tr>
+</tbody></table>
+
+<h2>دليل ملفات التنفيذ</h2>
+<table><thead><tr><th>المسار</th><th>المسؤولية</th></tr></thead><tbody>
+<tr><td><code>cmd/gui/main.go</code></td><td>تشغيل التطبيق وإعداد الأيقونة والثيم وفتح الخدمة الدائمة وحفظ snapshot عند الإغلاق.</td></tr>
+<tr><td><code>cmd/gui/ui.go</code></td><td>هيكل الواجهة والتنقل والرسائل وتحديث الصفحات وتنسيق خانات السجلات.</td></tr>
+<tr><td><code>cmd/gui/screens.go</code></td><td>الشاشات الثماني: لوحة الإحصاءات والإضافة والبحث والحذف والسجلات والتصور والقياس وAbout، مع CSV والتأكيد.</td></tr>
+<tr><td><code>cmd/gui/theme.go</code></td><td>لوحة الألوان وثيم Fyne.</td></tr>
+<tr><td><code>cmd/gui/benchmarks.go</code></td><td>تشغيل المقارنة بالخلفية وعرض القياسات الفعلية.</td></tr>
+<tr><td><code>cmd/gui/ui_test.go</code></td><td>اختبارات واجهة بلا شاشة للتنقل والعمليات والتحديث وEnter ورقم PIN.</td></tr>
+<tr><td><code>cmd/gui/assets/</code> وملفات موارد Windows</td><td>أصول الشعار والأيقونة وموارد إصدار ملف Windows.</td></tr>
+<tr><td><code>cmd/cli/main.go</code></td><td>واجهة طرفية اختيارية للخدمة الموجودة في الذاكرة.</td></tr>
+<tr><td><code>internal/record/record.go</code></td><td>نوع السجل ووسوم JSON.</td></tr>
+<tr><td><code>internal/storage/storage.go</code></td><td>التخزين الآمن بالشريحة وتخصيص IDs والمواقع والحذف والاستعادة والاستبدال.</td></tr>
+<tr><td><code>internal/index/hash.go</code> و<code>robinhood.go</code> و<code>hashtable.go</code></td><td>FNV-1a ومسافة الفحص والخانات والإضافة والبحث والتوسعة ونسخة التصور والحذف.</td></tr>
+<tr><td><code>internal/service/index_service.go</code></td><td>قواعد العمليات والمزامنة والإحصاءات وCSV وربط التغييرات بين التخزين والفهرس.</td></tr>
+<tr><td><code>internal/service/persistence.go</code></td><td>التحقق من snapshot وتشغيل journal والتسلسل والضغط والكتابة الذرية.</td></tr>
+<tr><td><code>internal/service/persistence_test.go</code></td><td>اختبارات الدوام والاستعادة والفساد والتراجع عند الفشل.</td></tr>
+<tr><td><code>internal/benchmark/benchmark.go</code></td><td>قياس بحث ناجح في الفهرس المخصص وGo map والبحث الخطي.</td></tr>
+<tr><td><code>internal/benchmark/benchmark_test.go</code></td><td>التحقق من شكل نتيجة القياس ورفض حجم غير صالح.</td></tr>
+<tr><td><code>tests/integration_test.go</code></td><td>تكامل الخدمة والفهرس والتوسعة والتصادم والحذف وCSV.</td></tr>
+<tr><td><code>benchmarks/benchmark_test.go</code></td><td>اختبارات benchmark والتحقق من أحجام 1K حتى 1M.</td></tr>
+<tr><td><code>docs/</code></td><td>الشرح المعماري والخوارزمية والاختبارات ودليل الفريق والتقرير.</td></tr>
+</tbody></table>
+
+<h2 class="break">شرح الشيفرة: جميع ملفات Go</h2>
+<p>يشرح هذا الفصل التنفيذ الفعلي ملفاً بعد ملف، بما في ذلك دور الأنواع والدوال والاختبارات. المقاطع البرمجية مقتطفات من المصدر وليست بديلاً عنه. ابدأ من زر الواجهة أو أمر الطرفية، ثم اتبع الخدمة المشتركة إلى جدول التجزئة والتخزين.</p>
+<pre>زر الواجهة / أمر CLI
+        ↓
+IndexService يتحقق من المدخلات وينسق التغيير
+        ├── HashTable يربط المفتاح ← موقع التخزين
+        └── Storage يربط الموقع ← Record كامل
+        ↓
+الواجهة الدائمة: تضيف حدثاً متسلسلاً إلى journal</pre>
+
+<h3>1. نموذج السجل — <code>internal/record/record.go</code></h3>
+<p>يمثل <code>Record</code> القيمة التي تنتقل بين التخزين والخدمة والواجهة. <code>ID</code> رقم تسلسلي يمنحه التخزين، و<code>Key</code> مفتاح نصي فريد للبحث، و<code>Name</code> و<code>Data</code> حقلا المستخدم، و<code>Location</code> موضع السجل الحالي في التخزين. تحدد وسوم JSON أسماء الحقول في snapshot وأحداث journal. لا يحفظ السجل رقم خانة الجدول لأنها قد تتغير عند التوسعة أو الحذف.</p>
+
+<h3>2. التخزين المعتمد على slice — <code>internal/storage/storage.go</code></h3>
+<p>يملك <code>Storage</code> شريحة السجلات والرقم التالي والعدد النشط وقفل RWMutex. تستخدم الدوال أقفال الكتابة عند التعديل وأقفال القراءة عند الاستعلام أو أخذ نسخة.</p>
+<ul>
+<li><code>New</code> ينشئ تخزيناً فارغاً. <code>Add</code> يمنح ID تالياً وموقعاً يساوي طول الشريحة، ثم يضيف السجل ويزيد العدد.</li>
+<li><code>AddRestored</code> يقبل سجلاً مستعاداً فقط إذا كان ID أكبر من السابق، للحفاظ على تسلسل المعرفات أثناء replay. <code>Get</code> يتحقق من الموقع ويرفض السجل المحذوف.</li>
+<li><code>Delete</code> يعطل العنصر بتفريغ المفتاح بدلاً من تحريك بقية السجلات، فتحافظ المواقع الحالية على ثباتها. <code>Restore</code> يعيد سجلاً إلى خانة فارغة عند التراجع ويزيد العدد.</li>
+<li><code>All</code> يعيد شريحة جديدة للسجلات النشطة فقط. <code>Count</code> يقرأ العدد النشط. <code>Clear</code> يفرغ التخزين ويعيد تسلسل IDs.</li>
+<li><code>ReplaceAll</code> يبني شريحة متراصة ويعيد حساب المواقع وأكبر ID. <code>NextID</code> يقرأ التسلسل، و<code>SetNextID</code> يستعيده دون السماح بأن يقل عن ID نشط.</li>
+</ul>
+<p>لذلك قد يترك الحذف فجوة في موقع التخزين، بينما يمكن ضغط السجلات النشطة إلى مواقع جديدة عند الحفظ والاستعادة.</p>
+
+<h3>3. التجزئة وجدول Robin Hood — <code>internal/index/hash.go</code> و<code>robinhood.go</code> و<code>hashtable.go</code></h3>
+<p>تطبق <code>Hash</code> خوارزمية FNV-1a بعرض 64 بت على بايتات المفتاح. تحسب <code>ProbeDistance</code> المسافة الدائرية بين خانة البداية والموضع الحالي. تحفظ <code>Slot</code> حالة الإشغال والمفتاح وموقع التخزين والتجزئة المحفوظة ومسافة الفحص. ويحتفظ <code>HashTable</code> بشريحة الخانات والعدد النشط وحد التحميل 0.70.</p>
+<p>تفرض <code>NewHashTable</code> حداً أدنى قدره ثماني خانات وتحدد حد التحميل؛ أما <code>New</code> في الخدمة فيختار السعة الابتدائية المطلوبة وهي 16. تعرض <code>Capacity</code> و<code>Count</code> و<code>LoadFactor</code> المقاييس.</p>
+<p>هذا هو الجزء المركزي في <code>Insert</code> الذي يطبق قاعدة Robin Hood:</p>
+<pre>currentDistance := ProbeDistance(t.slots[pos].Hash, pos, len(t.slots))
+if entry.ProbeDistance &gt; currentDistance {
+    entry, t.slots[pos] = t.slots[pos], entry
+}
+pos = (pos + 1) % len(t.slots)</pre>
+<p>إذا قطع العنصر القادم مسافة أطول من المقيم، يتبادلان الموقع. يصبح المقيم المزاح هو العنصر القادم ويواصل الفحص. قبل الحلقة، يرفض <code>Insert</code> المفتاح المكرر ويضاعف الجدول إذا كانت الإضافة التالية ستبلغ حد التحميل. لا يزيد العدد إلا عند شغل خانة فارغة. تستخدم <code>insertRehash</code> القاعدة نفسها لنقل العناصر دون بدء توسعة أخرى.</p>
+<p>تبدأ <code>Find</code> من خانة البداية. تعيد عدم العثور عند خانة فارغة أو عندما تكون مسافة العنصر المقيم أقل من مسافة البحث؛ فترتيب Robin Hood يثبت أن المفتاح لن يظهر أبعد من ذلك. عند التطابق تعيد موقع التخزين، لا ID السجل ولا رقم الخانة.</p>
+<p>تبحث <code>Delete</code> بشرط التوقف نفسه، ثم تفتح فجوة وتحرك العناصر المزاحة التالية خطوة إلى الخلف مع تقليل مسافاتها. تتوقف عند خانة فارغة أو عنصر في خانة بدايته، كي يبقى البحث المبكر صحيحاً دون tombstones. تنشئ <code>resize</code> شريحة خانات أكبر وتعيد إدخال الأزواج لحساب مواضع ومسافات جديدة؛ وإذا فشل النقل تعيد المصفوفة والعدد السابقين. تعيد <code>Slots</code> نسخة حتى لا تتمكن الواجهة من تعديل الجدول الحي.</p>
+
+<h3>4. قواعد التطبيق — <code>internal/service/index_service.go</code></h3>
+<p>تمثل <code>IndexService</code> الحد المشترك بين الواجهة الرسومية وCLI. تملك الجدول والتخزين وتنسق بينهما بقفل، كما تحفظ عدادات البحث الناجح والفاشل وسجل البحث. تنشئ <code>New</code> المكونين بسعة ابتدائية 16.</p>
+<p>تقص <code>Insert</code> المسافات حول المفتاح والاسم، وترفض الحقول المطلوبة الفارغة، ثم تقفل الخدمة وترفض المفتاح المكرر. تضيف السجل إلى التخزين وتدخل المفتاح والموقع إلى الفهرس. إذا فشلت الإضافة للفهرس تتراجع عن التخزين. وإذا فشل journal تحذف مدخل الفهرس والسجل الجديد قبل إعادة الخطأ؛ وبذلك لا تنجح نصف عملية فقط.</p>
+<pre>r := s.storage.Add(record.Record{Key: key, Name: name, Data: data})
+if err := s.table.Insert(key, r.Location); err != nil {
+    if rollbackErr := s.storage.Delete(r.Location); rollbackErr != nil {
+        return record.Record{}, errors.Join(err, rollbackErr)
+    }
+    return record.Record{}, err
+}
+if err := s.appendJournalLocked(journalEvent{Operation: "insert", Record: &amp;r}); err != nil {
+    // إزالة مدخل الفهرس والسجل قبل إعادة الخطأ
+}</pre>
+<p>تقص <code>Lookup</code> مسافات الاستعلام وتضيفه لسجل البحث، ثم تستخدم الجدول المخصص وتحدث العداد المناسب وتجلب السجل كاملاً. تقرأ <code>Delete</code> السجل ثم تحذف مدخل الفهرس وعنصر التخزين وتسجل العملية؛ وإذا فشل journal تعيد الطرفين. أما <code>Clear</code> فتعيد إنشاء الجدول والتخزين والإحصاءات، مع الاحتفاظ بحالة كافية للتراجع عند فشل الحفظ.</p>
+<p>تعرض <code>Records</code> و<code>Count</code> و<code>IndexMetrics</code> و<code>IndexSlots</code> بيانات التخزين أو نسخاً آمنة للواجهة. تنسخ <code>Stats</code> شريحة سجل البحث كي لا يغير المستدعي حالة الخدمة.</p>
+<p>تفتح <code>ExportCSV</code> المسار وتجمع أخطاء الكتابة والإغلاق، بينما تكتب <code>ExportCSVTo</code> العنوان والصفوف النشطة باستخدام كاتب CSV القياسي الذي يتعامل مع الفواصل وعلامات الاقتباس. تفتح <code>ImportCSV</code> الملف وتغلقه، وتتحقق <code>ImportCSVFrom</code> من العنوان وكل صف بثلاثة أعمدة ثم تمرر الصفوف عبر قواعد <code>Insert</code> نفسها. الاستيراد تدريجي؛ عند فشل صف لاحق تعيد عدد الصفوف المقبولة والخطأ.</p>
+
+<h3>5. الحفظ الدائم — <code>internal/service/persistence.go</code></h3>
+<p>يمثل <code>persistenceFile</code> snapshot JSON ذات الإصدار: رقم الصيغة وتسلسل journal وID التالي والسجلات. ويمثل <code>journalEvent</code> إضافة أو حذفاً أو مسحاً ذا رقم متسلسل. تبحث <code>DefaultDataFilePath</code> عن مجلد إعدادات المستخدم وتضيف إليه <code>IndexVault/records.json</code>.</p>
+<ul>
+<li><code>NewPersistent</code> يتحقق من المسار وينشئ خدمة ثم يحمّل snapshot إن وجدت ويعيد أحداث journal وبعدها يضغط السجلات النشطة مع الحفاظ على ID التالي.</li>
+<li><code>readSnapshot</code> يرفض JSON التالف والحقول المجهولة والقيم الإضافية والإصدارات غير المدعومة وأخطاء القراءة، ولا يبدأ بقاعدة فارغة بصمت.</li>
+<li><code>loadSnapshot</code> يتحقق من المفتاح والاسم بعد القص ومن IDs الموجبة والفريدة والمفاتيح غير المكررة أثناء إعادة بناء الفهرس والتخزين، ثم يستعيد ID والتسلسل.</li>
+<li><code>replayJournal</code> يتحقق من أرقام الأحداث المتتابعة، ويتجاوز الأحداث الموجودة بالفعل في snapshot، ويطبق الحدث التالي فقط. تطبق <code>applyJournalEvent</code> عمليات الإضافة والحذف والمسح وترفض الحدث الناقص أو المجهول.</li>
+<li><code>Save</code> يأخذ قفل قراءة الخدمة ويستدعي <code>persistLocked</code>. ترمز الدالة السجلات النشطة بمواقع متراصة، وتكتب snapshot ذرياً، ثم تفرغ journal ذرياً.</li>
+<li>تحدد <code>appendJournalLocked</code> التسلسل التالي وتضيف سطر JSON وتزامنه إلى القرص، ولا تحدث التسلسل في الذاكرة إلا عند النجاح. تحاول معالجة فشل الكتابة أو المزامنة أو الإغلاق تقصير الملف إلى حجمه السابق. تنفذ <code>truncateJournal</code> هذا التراجع مع المزامنة.</li>
+<li>تنشئ <code>atomicWrite</code> ملفاً مؤقتاً بجانب الوجهة، وتكتب البيانات وتزامنها وتغلقها ثم تعيد تسميتها؛ وتحذف الملف المؤقت إذا فشلت العملية.</li>
+<li>تعيد <code>restoreLocked</code> بناء جدول جديد وتخزين متراص مع الاحتفاظ بالرقم التالي.</li>
+</ul>
+<p>يمثل journal نقطة دوام كل تغيير مقبول في GUI، بينما يمثل snapshot نقطة تحقق مضغوطة. تستدعي CLI <code>service.New()</code>، ولذلك تبقى بياناتها مؤقتة ما لم يغير بدء التشغيل لاستخدام <code>NewPersistent</code>.</p>
+
+<h3>6. عميل الطرفية الاختياري — <code>cmd/cli/main.go</code></h3>
+<p>تنشئ دالة <code>main</code> خدمة داخل الذاكرة وقارئاً مخزناً لـstdin، وتعرض الأوامر ثم تكرر قراءة المدخلات. يوجه switch أوامر الإضافة والبحث والحذف والعرض والإحصاءات والمسح واستيراد وتصدير CSV والخروج. تستدعي كل عملية بيانات دوال الخدمة نفسها التي تستخدمها GUI؛ أما CLI فتتولى المطالبات النصية والعرض فقط. ينتهي التكرار عند نهاية الإدخال.</p>
+
+<h3>7. بدء الواجهة والثيم — <code>cmd/gui/main.go</code> و<code>cmd/gui/theme.go</code></h3>
+<p>تنشئ <code>main</code> تطبيق Fyne وتثبت الثيم المخصص وأيقونة PNG المضمّنة وتجهز النافذة، ثم تحدد مسار البيانات الدائم وتفتح <code>NewPersistent</code>. يرسل أي فشل بدء إلى <code>showStartupError</code> لعرض نافذة خطأ بدلاً من إظهار قاعدة فارغة. بعد بناء الواجهة، يعترض الإغلاق ويستدعي <code>Save</code>؛ وإذا فشل يسأل المستخدم إن كان يريد الإغلاق، موضحاً أن التغييرات المقبولة سُجلت مسبقاً في journal.</p>
+<p>تعيد <code>indexVaultTheme.Color</code> ألوان المشروع للأولية والخلفية والنص والأزرار والتحويم والضغط والتركيز والفواصل والنص المعطل والنص فوق اللون الأساسي، وتستخدم ألوان Fyne الافتراضية لما عداها. تفوض <code>Font</code> و<code>Icon</code> و<code>Size</code> إلى الثيم الافتراضي كي تغير الألوان دون إعادة تنفيذ الخطوط أو الأيقونات القياسية.</p>
+
+<h3>8. هيكل الواجهة والمساعدات — <code>cmd/gui/ui.go</code></h3>
+<p>يحتفظ <code>desktopUI</code> بمراجع النافذة والخدمة والحاويات وأزرار التنقل وحقول النماذج وعناصر الجدول والقائمة وتسميات الإحصاءات. تتيح هذه المراجع تحديث كل شاشة تتأثر بتغيير البيانات. يحمل <code>pageSpec</code> عنوان الصفحة وتلميحها وأيقونتها.</p>
+<ul>
+<li>تعرف <code>navigationPages</code> الصفحات الثماني وعناوينها وأيقوناتها. تهيئ <code>newDesktopUI</code> الخرائط والصفحة الحالية ثم تبني الشاشات والهيكل وتحدث العرض الأول. تبدأ <code>Show</code> حلقة أحداث نافذة Fyne.</li>
+<li>تبني <code>buildShell</code> الشريط الجانبي والعلامة التجارية ورأس الصفحة ومنطقة المحتوى والتذييل. تبدل <code>navigate</code> الصفحة وتبرز زرها وتحدث العنوان والمساعدة، ثم تحدث جدول السجلات أو خانات الفهرس عند فتحها.</li>
+<li>تحدث <code>report</code> رسالة الحالة المشتركة. تحدث <code>refreshData</code> لوحة المؤشرات والسجلات ولقطة الخانات؛ وتقرأ <code>refreshDashboard</code> المقاييس والعدادات؛ وتنسخ <code>refreshSlotSnapshot</code> خانات الجدول.</li>
+<li>تبني <code>statCard</code> و<code>panelBackground</code> و<code>pagePanel</code> اللوحات البيضاء الموحدة. تجمع <code>brandLockup</code> الأيقونة المضمّنة والاسم. توحد <code>subtleText</code> و<code>field</code> و<code>statusLabel</code> و<code>setStatus</code> أنماط العرض والرسائل وألوان الحالة.</li>
+<li>تحول <code>recordCellText</code> الصف والعمود إلى عنوان أو قيمة المفتاح أو ID أو الاسم أو موقع التخزين؛ ولا تخلط موقع التخزين مع خانة الجدول.</li>
+</ul>
+
+<h3>9. الشاشات ومعالجات التفاعل — <code>cmd/gui/screens.go</code></h3>
+<ul>
+<li>تنشئ <code>buildScreens</code> عناصر الصفحات الثماني وتحفظها حسب عنوان التنقل.</li>
+<li>تنشئ <code>dashboardScreen</code> بطاقات المقاييس وشريط الإشغال. تجمع <code>refreshOccupancyGrid</code> الخانات الحقيقية إلى 64 خانة مرئية كحد أقصى؛ وتلون الخانة إذا احتوى نطاقها خانة مشغولة.</li>
+<li>تنشئ <code>insertScreen</code> حقول المفتاح والاسم والمعلومات وزري الإضافة والمسح. يربط Enter في حقلي المفتاح والاسم بمعالج زر الإضافة نفسه. بعد النجاح تمسح الحقول وتحدث الشاشات، وتعرض أخطاء التحقق في النموذج والحالة.</li>
+<li>تستدعي <code>searchScreen</code> الدالة <code>Lookup</code> وتعرض ID وموقع التخزين عند النجاح أو رسالة عدم العثور، ثم تحدث المقاييس في الحالتين. يرسل Enter عملية البحث.</li>
+<li>تتحقق <code>deleteScreen</code> من وجود مفتاح وتفتح نافذة تأكيد ثم تستدعي الخدمة بعد الموافقة فقط؛ ويحدث النجاح الشاشات. يفتح Enter مسار التأكيد نفسه.</li>
+<li>تنشئ <code>recordsScreen</code> جدول Fyne ذا أربعة أعمدة وأزرار الاستيراد والتصدير والمسح الشامل والتحديث. تتطلب <code>requestClearAll</code> التأكيد في النافذة ورقم PIN الثابت قبل <code>Clear</code>؛ والرقم مجرد منع للحذف بالخطأ وليس حماية أمنية.</li>
+<li>تدير <code>openCSVImport</code> و<code>openCSVExport</code> نوافذ اختيار الملفات، وتفوضان CSV للخدمة، وتغلقان الملفات وتعرضان الأخطاء وتحدثان العرض بعد الاستيراد. يوضح استيراد CSV الجزئي عدد الصفوف المقبولة.</li>
+<li>تنشئ <code>visualizationScreen</code> قائمة افتراضية تعبأ صفوفها من نسخة الخانات الحقيقية وتعرض رقم الخانة وإشغالها والمفتاح ومسافة الفحص وموقع التخزين.</li>
+<li>تعرض <code>aboutScreen</code> العلامة والوصف والخوارزمية والتقنيات والحفظ ومعلومات مسؤوليات الفريق. تحول <code>friendlyError</code> التكرار والحقول الناقصة إلى رسائل مبسطة وتبقي تفاصيل الأخطاء الأخرى.</li>
+</ul>
+
+<h3>10. عرض قياس الواجهة — <code>cmd/gui/benchmarks.go</code></h3>
+<p>تعطل <code>benchmarkScreen</code> الزر أثناء تشغيل القياس في goroutine، ثم تستخدم <code>fyne.Do</code> لتحديث عناصر الواجهة على خيط UI. تعرض الخطأ بدلاً من اختلاق نتيجة. تطبع <code>renderBenchmarkResults</code> زمن ns/op وعدد العمليات لكل تنفيذ، وتستخدم مقياساً لوغاريتمياً للأشرطة ليظهر البحث الخطي إلى جانب الطرق الأسرع.</p>
+
+<h3>11. محرك القياس — <code>internal/benchmark/benchmark.go</code></h3>
+<p>تحفظ <code>Measurement</code> اسم التنفيذ والزمن ns/op وعدد العمليات، وتجمع <code>Result</code> هذه النتائج مع حجم مجموعة البيانات. ترفض <code>Run</code> الأحجام غير الموجبة، وتنشئ جدولاً مخصصاً وGo map على المفاتيح نفسها، ثم تستخدم <code>testing.Benchmark</code> لمعايرة حلقات البحث. يجري بحث الفهرس والخريطة بحثاً ناجحاً، بينما يمر البحث الخطي على الشريحة. يمنع <code>lookupSink</code> و<code>runtime.KeepAlive</code> المترجم من حذف العمل. النتائج مقاسة على الجهاز الحالي وليست أرقام أداء ثابتة.</p>
+
+<h3>12. ما الذي يختبره كل ملف اختبار؟</h3>
+<p>يختبر <code>cmd/gui/ui_test.go</code> الواجهة باستخدام Fyne headless. يتحقق <code>TestDesktopRecordWorkflow</code> من المقاييس الأولية وEnter للإضافة وتحديث اللوحة والجدول والخانات وعدادي البحث والتأكيد قبل الحذف. يتحقق <code>TestNavigationAndInsertValidation</code> من كل أزرار التنقل ورسالة المدخلات غير الصالحة ومسح النموذج وEnter في حقل الاسم. يثبت <code>TestNumericKeysAreNotRecordIDsOrLocations</code> أن المفتاح النصي <code>"1"</code> يظل منفصلاً عن ID وموقع التخزين. يثبت <code>TestDeleteAllRequiresPINAndResetsApplication</code> أن PIN خاطئاً لا يحذف البيانات، وأن الصحيح يعيد السجلات والمقاييس والخانات والإحصاءات وID التالي. تساعد <code>containsCanvasObject</code> الاختبارات بالبحث التكراري عن عنصر ضمن شجرة الشاشة.</p>
+<p>يحتوي <code>tests/integration_test.go</code> ثمانية اختبارات بين المكونات: <code>TestServiceInsertLookupDelete</code> لسير العمل ورفض التكرار؛ <code>TestResizePreservesData</code> لتوسعة الخدمة؛ <code>TestResizeAtSeventyPercentThreshold</code> لعتبة ما قبل الإضافة والروابط؛ <code>TestCollisionsAndDeleteShift</code> للبحث بعد الحذف والإضافة؛ <code>TestRobinHoodDisplacementAndDuplicateAtomicity</code> لاختيار خانات بداية محددة والتحقق من الإزاحة وعدم تغيير الخانات عند التكرار؛ <code>TestBackwardShiftAcrossWraparound</code> لمجموعة تعبر حد آخر/أول خانة؛ <code>TestEmptyAndLargeIndex</code> للحالة الفارغة و5000 إضافة؛ و<code>TestCSVImportExport</code> لدورة CSV ذات فاصلة ورفض التكرار.</p>
+<p>يتحقق <code>internal/service/persistence_test.go</code> من الاستعادة واستمرار IDs بعد إعادة التشغيل (<code>TestPersistentServiceRestoresRecordsAndIDs</code>)، والتراجع عند فشل الكتابة في الإضافة والحذف (<code>TestPersistentInsertRollsBackWhenSavingFails</code> و<code>TestPersistentDeleteRollsBackWhenSavingFails</code>)، وتجاوز أحداث journal الموجودة في snapshot (<code>TestPersistentSnapshotSkipsAlreadyCompactedJournalEvents</code>)، والحفاظ على ID التالي بعد حذف أعلى ID (<code>TestPersistentNextIDSurvivesDeletingHighestID</code>)، ورفض الملف التالف دون استبداله (<code>TestPersistentServiceRejectsCorruptFile</code>).</p>
+<p>يحتوي <code>internal/benchmark/benchmark_test.go</code> الاختبار <code>TestRunReturnsMeasuredComparisons</code> للتحقق من القياسات الثلاث الموجبة، و<code>TestRunRejectsInvalidSizes</code> لرفض الحجم صفر. يوفر <code>benchmarks/benchmark_test.go</code> المساعدين <code>benchmarkInsert</code> و<code>benchmarkLookup</code>؛ ويختبر <code>BenchmarkRobinHoodInsert1000</code> و<code>BenchmarkRobinHoodLookup10000</code> الجدول المخصص؛ وتقارن <code>BenchmarkBuiltInMapLookup10000</code> و<code>BenchmarkLinearSearchLookup10000</code> البدائل؛ ويختبر <code>BenchmarkRobinHoodLookupByRecordCount</code> التوسع. يبني اختبار التوسع علاقة السجلات والفهرس ويتحقق منها عند أحجام 1K و10K و100K و500K و1M قبل توقيت البحث، ثم يبلغ عن التخصيص والسعة والتحميل.</p>
+
+<h3>ربط أجزاء التنفيذ ببعضها</h3>
+<p>لشرح إضافة ناجحة، اتبع هذا المسار: يستدعي معالج Fyne <code>IndexService.Insert</code>؛ تقص الخدمة المدخلات وتتحقق منها؛ تمنح <code>Storage.Add</code> السجل ID وموقعاً؛ تحسب <code>HashTable.Insert</code> التجزئة وتعالج التصادمات وقد توسع الجدول؛ ثم تضيف الخدمة الدائمة حدثاً وتزامنه. يستعمل البحث اللاحق <code>HashTable.Find</code> للحصول على الموقع و<code>Storage.Get</code> لإرجاع السجل. أما الحذف فيتطلب تأكيد الواجهة ثم يزيل رابط الفهرس ويعطل موقع التخزين ويسجل الحدث؛ وبعد إعادة التشغيل يعيد تحميل snapshot وتشغيل journal بناء العلاقة نفسها بين المفتاح والسجل.</p>
+
+<h2>الواجهة واستخدامها</h2>
+<ul>
+<li><strong>Dashboard:</strong> عدد السجلات والسعة وعامل التحميل وعدادات البحث وشريط إشغال مختصر.</li>
+<li><strong>Insert:</strong> المفتاح والاسم والمعلومات وزرا الإضافة والمسح ورسائل التحقق؛ Enter يرسل من حقلي المفتاح والاسم.</li>
+<li><strong>Search:</strong> بحث نصي مطابق وعرض السجل وID وموقع التخزين، وتحديث عدادات النجاح أو عدم العثور.</li>
+<li><strong>Delete one:</strong> طلب تأكيد صريح قبل التغيير.</li>
+<li><strong>Records:</strong> جدول حقيقي للمفتاح وID والاسم وموقع التخزين مع تحديث وCSV ومسح شامل.</li>
+<li><strong>Index Visualization:</strong> صف لكل خانة فعلية مع الإشغال والمفتاح ومسافة الفحص وموقع التخزين.</li>
+<li><strong>Benchmarks:</strong> مقارنة معايرة وأشرطة لوغاريتمية للقياسات الفعلية.</li>
+<li><strong>About:</strong> هوية المشروع والخوارزمية والتقنيات ومجالات مسؤولية الفريق من دون إسناد فردي غير موثق.</li>
+</ul>
+<p>يتطلب المسح الشامل تأكيد المستخدم وإدخال PIN الثابت <code>1234</code>. يمسح السجلات وإحصاءات البحث ويعيد IDs والسعة إلى 16 ويسجل الحدث. الرقم موجود في المصدر وليس مصادقة أو تشفيراً أو حماية أمنية.</p>
+
+<h2 class="break">الحفظ والتعامل مع الفشل</h2>
+<h3>الملفات وتسلسل الأحداث</h3>
+<p>في الواجهة الدائمة يوجد snapshot في <code>UserConfigDir/IndexVault/records.json</code> وملف أحداث <code>records.json.journal</code>. لكل إضافة أو حذف أو مسح ناجح رقم متسلسل. عند البدء يتحقق البرنامج من snapshot ويعيد بناء الجدول ثم يشغل الأحداث المتتابعة الأحدث. الحقول الغريبة أو السجل غير الصحيح أو الإصدار غير المدعوم أو فجوة التسلسل تؤدي إلى خطأ ظاهر بدلاً من قبول استعادة جزئية.</p>
+<h3>الحفظ والتراجع</h3>
+<p>تزامن كتابة حدث journal إلى القرص قبل اعتبار العملية ناجحة. تحتفظ الإضافة والحذف والمسح بحالة كافية لمحاولة التراجع إذا فشل الحفظ. تكتب snapshot إلى ملف مؤقت في المجلد نفسه ثم تزامنه وتعيد تسميته، وبعدها تفرغ journal. تحاول الواجهة الحفظ النهائي عند الإغلاق؛ أما التغييرات السابقة المقبولة فقد سجلت بالفعل.</p>
+<h3>النطاق والقيود</h3>
+<ul>
+<li>البيانات داخل الذاكرة أثناء التشغيل، ولذلك تحدد ذاكرة الجهاز الحد العملي. مليون سجل حجم تم التحقق منه وليس ضماناً غير محدود.</li>
+<li>FNV-1a ليست خوارزمية تشفيرية، ورقم PIN ليس حاجزاً أمنياً.</li>
+<li>تستخدم الواجهة الرسومية مسار الإعدادات للحفظ. أما CLI الاختيارية فتنشئ خدمة داخل الذاكرة ولا تفتح قاعدة الواجهة تلقائياً.</li>
+<li>عمليات الفهرس متوقعة O(1) للتوزيعات المعتادة، لكن التصادمات الشديدة قد تجعلها O(n).</li>
+<li>تختلف نتائج benchmark حسب الجهاز والبناء والنظام والحمل الخلفي.</li>
+<li>استيراد CSV يتم صفاً بعد صف؛ قد يحدث خطأ بعد قبول صفوف سابقة، وتعرض الواجهة العدد الجزئي.</li>
+</ul>
+
+<h2>دليل الاختبار وقياسات الأداء</h2>
+<p>تشمل الاختبارات حزم الوحدة والتكامل والحفظ والاستعادة وتفاعلات الواجهة بلا شاشة وكشف السباقات والتحقق من الأحجام الكبيرة. أحجام اختبار التوسع هي 1,000 و10,000 و100,000 و500,000 ومليون سجل. لكل حجم، يتحقق الاختبار من العدد وربط المفتاح بالموقع والمفتاح المخزن وID قبل أن يبدأ قياس البحث.</p>
+<p>تقارن الواجهة بحثاً ناجحاً متطابقاً عبر الجدول المخصص وGo map والبحث الخطي. النتائج قياسات من الجهاز الحالي وليست ادعاء أداء ثابتاً لكل جهاز. عند تقديم الأرقام، شغّل benchmark وسجل النتائج الفعلية.</p>
+
+<h2>أوامر البناء والتحقق</h2>
+<h3>إنشاء تطبيق Windows (PowerShell)</h3>
+<pre>$env:PATH = "D:\DevData\msys64\ucrt64\bin;" + $env:PATH
+$env:CC = "D:\DevData\msys64\ucrt64\bin\gcc.exe"
+New-Item -ItemType Directory -Force .\dist | Out-Null
+go build -ldflags="-H windowsgui" -o .\dist\IndexVault.exe .\cmd\gui</pre>
+<p>المجلد أعلاه مثال فقط؛ استبدله بمسار MinGW-w64/GCC ذي 64-bit على جهازك. يحتاج تعريف Fyne في Windows إلى CGO ومترجم C ‏64-bit.</p>
+<h3>فحوص عامة</h3>
+<pre>go build ./...
+go test ./...
+go test -race ./...
+go vet ./...
+go test ./benchmarks -run '^$' -bench '^BenchmarkRobinHoodLookupByRecordCount$' -benchtime=100ms</pre>
+
+<h2>الخاتمة</h2>
+<p>يجمع IndexVault بين جدول Robin Hood قابل للفحص وتخزين سجلات منفصل وخدمة Go مشتركة وواجهة Fyne وحفظ محلي واختبارات وقياسات حقيقية. يجعل التصميم العلاقة بين المفتاح وموقع التخزين واضحة، بينما تغطي الاختبارات التصادمات والتوسعة والحذف والاستعادة وتكامل الواجهة والأحجام الكبيرة. أفضل طريقة لعرض المشروع هي تتبع مفتاح من حقل الإدخال عبر الخدمة والجدول إلى السجل، ثم توضيح كيف يعاد بناء الرابط بعد إعادة التشغيل.</p>
+</section>
+</body>
+</html>
