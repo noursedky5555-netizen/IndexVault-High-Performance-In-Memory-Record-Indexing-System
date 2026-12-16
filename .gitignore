@@ -1,0 +1,7 @@
+*.exe
+*.test
+.idea/
+.vscode/
+*.csv
+!examples/*.csv
+
