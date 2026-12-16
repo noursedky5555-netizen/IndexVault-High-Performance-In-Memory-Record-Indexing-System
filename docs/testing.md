@@ -12,4 +12,7 @@ Run:
 go test ./...
 go test -race ./...
 go test ./benchmarks -run '^$' -bench 'Benchmark' -benchmem -count=1
+go test ./benchmarks -run '^$' -bench '^BenchmarkRobinHoodLookupByRecordCount$' -benchmem -count=1
 ```
+
+The scaling benchmark verifies every key-to-storage-location mapping at 1K, 10K, 100K, 500K, and 1M records before timing lookups.

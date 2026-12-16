@@ -12,7 +12,7 @@ Insertion first checks for an existing key before mutating any slot. After displ
 
 ## Resizing
 
-Before insertion, the table rehashes and doubles when the next entry would exceed the 70 percent load threshold. Existing keys and record locations are reinserted into the new table.
+Before insertion, the table rehashes and doubles when the next entry would reach or exceed the 70 percent load threshold. Existing keys and record locations are reinserted into the new table.
 
 ## Deletion
 

@@ -9,7 +9,7 @@ IndexVault is a Go desktop application for in-memory record indexing (Chapter 10
 - Original navy-and-blue IndexVault wordmark and application icon
 - Custom Robin Hood open-addressed hash table using FNV-1a hashing
 - Unique-key insertion, indexed lookup, and backward-shift deletion
-- 16 initial hash slots, with automatic resizing before the table exceeds 70% load
+- 16 initial hash slots, with automatic resizing as the next insertion reaches the 70% load threshold
 - Separate record storage with stable IDs and locations
 - Automatic JSON persistence in the current user's configuration folder
 - Live dashboard, record table, and slot-by-slot index visualization
@@ -24,12 +24,12 @@ go run ./cmd/gui
 ```
 
 The window contains Dashboard, Insert Record, Search Record, Delete Record, Records, Index Visualization, Benchmarks, and About screens. Insert, lookup, deletion, CSV operations, visualization, and measured benchmarks call the Go implementation directly.
-Records are saved after successful changes and restored when the GUI starts. On Windows, the data file is `%APPDATA%\IndexVault\records.json`; saved data includes record IDs while slot locations are rebuilt when reopened.
+Records are journaled after successful changes and restored when the GUI starts. On Windows, the snapshot and journal are `%APPDATA%\IndexVault\records.json` and `%APPDATA%\IndexVault\records.json.journal`; closing the app writes a compact snapshot. Saved data includes record IDs while slot locations are rebuilt when reopened.
 Press Enter in the key or name fields to submit inserts, and in the search/delete key fields to run those actions. Pressing Enter in the additional-information field adds a line; Shift+Enter submits the record.
 
 ## Windows executable
 
-The project includes the original SVG wordmark and a matching multi-size Windows icon. The icon and product details are embedded in the built executable.
+The project includes the original SVG wordmark and a high-contrast multi-size `favicon.ico` icon. The icon and product details are embedded in the built executable.
 
 ```powershell
 New-Item -ItemType Directory -Force dist | Out-Null
@@ -63,9 +63,11 @@ go build ./...
 go test ./...
 go test -race ./...
 go test ./benchmarks -run '^$' -bench 'Benchmark' -benchmem -count=1
+go test ./benchmarks -run '^$' -bench '^BenchmarkRobinHoodLookupByRecordCount$' -benchmem -count=1
 ```
 
 The GUI's widget interactions are also covered using Fyne's test driver (`go test -tags ci ./cmd/gui`).
+The scaling benchmark builds and checks 1K, 10K, 100K, 500K, and 1M records before measuring custom-index lookups.
 
 ## Algorithms and complexity
 
