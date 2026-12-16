@@ -20,7 +20,7 @@ func (ui *desktopUI) benchmarkScreen() fyne.CanvasObject {
 	ui.benchmarkRun = runButton
 	runButton.OnTapped = func() {
 		runButton.Disable()
-		resultText.SetText("Running 5,000 lookups for each implementation...")
+		resultText.SetText("Running calibrated lookups against 10,000-record datasets...")
 		go func() {
 			result, err := benchmark.Run(benchmark.DefaultDatasetSize)
 			fyne.Do(func() {
