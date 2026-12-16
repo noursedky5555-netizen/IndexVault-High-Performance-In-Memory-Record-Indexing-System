@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="260" height="56" viewBox="0 0 260 56">
   <g transform="translate(4 4)">
     <rect width="48" height="48" rx="8" fill="#142B4A"/>
-    <path d="M13 16h5m5 0h12M13 24h5m5 0h12M13 32h5m5 0h12" fill="none" stroke="#F5F7FA" stroke-width="3" stroke-linecap="round"/>
-    <path d="M10 16v16" fill="none" stroke="#6D91B8" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M9 15h24M9 23h21M9 31h19" fill="none" stroke="#F5F7FA" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="31" cy="31" r="7" fill="#6D91B8" stroke="#F5F7FA" stroke-width="2"/>
+    <path d="m36 36 6 6" fill="none" stroke="#F5F7FA" stroke-width="3.5" stroke-linecap="round"/>
   </g>
   <text x="64" y="37" fill="#142B4A" font-family="Arial, sans-serif" font-size="25" font-weight="700">IndexVault</text>
 </svg>
