@@ -1,0 +1,108 @@
+package main
+
+import (
+	"testing"
+
+	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
+
+	"indexvault/internal/service"
+)
+
+func TestDesktopRecordWorkflow(t *testing.T) {
+	testApp := test.NewApp()
+	defer testApp.Quit()
+	window := test.NewWindow(widget.NewLabel("IndexVault test"))
+	ui := newDesktopUI(window, service.New())
+
+	ui.navigate("Insert Record")
+	ui.insertKey.SetText("student-42")
+	ui.insertName.SetText("Alex")
+	ui.insertData.SetText("Computer science")
+	test.Tap(ui.insertButton)
+	if ui.service.Count() != 1 || ui.totalValue.Text != "1" {
+		t.Fatalf("insert did not update record count and dashboard: count=%d dashboard=%q", ui.service.Count(), ui.totalValue.Text)
+	}
+	record := ui.service.Records()[0]
+	if record.Location < 0 {
+		t.Fatal("inserted record was not indexed")
+	}
+
+	rows, columns := ui.recordTable.Length()
+	if rows != 2 || columns != 4 {
+		t.Fatalf("records table dimensions = %dx%d, want 2x4", rows, columns)
+	}
+	cell := ui.recordTable.CreateCell()
+	ui.recordTable.UpdateCell(widget.TableCellID{Row: 1, Col: 0}, cell)
+	if got := cell.(*widget.Label).Text; got != "student-42" {
+		t.Fatalf("records table rendered key %q", got)
+	}
+	test.Tap(ui.recordRefresh)
+
+	ui.navigate("Index Visualization")
+	_, capacity, _ := ui.service.IndexMetrics()
+	if len(ui.slots) == 0 || len(ui.slots) != capacity {
+		t.Fatalf("visualization does not reflect table capacity: slots=%d", len(ui.slots))
+	}
+	foundSlot := false
+	for _, slot := range ui.slots {
+		if slot.Occupied && slot.Key == "student-42" {
+			foundSlot = true
+			break
+		}
+	}
+	if !foundSlot {
+		t.Fatal("visualization snapshot is missing the inserted key")
+	}
+
+	ui.navigate("Search Record")
+	ui.searchKey.SetText("student-42")
+	test.Tap(ui.searchButton)
+	if ui.searchStatus.Text == "" || ui.service.Stats().SuccessfulLookups != 1 {
+		t.Fatalf("search did not update result or statistics: %q %+v", ui.searchStatus.Text, ui.service.Stats())
+	}
+	ui.searchKey.SetText("missing")
+	test.Tap(ui.searchButton)
+	if ui.service.Stats().FailedLookups != 1 {
+		t.Fatal("missing-key search did not increment failed lookup count")
+	}
+
+	ui.navigate("Delete Record")
+	ui.deleteKey.SetText("student-42")
+	test.Tap(ui.deleteButton)
+	if ui.deleteConfirm == nil || ui.service.Count() != 1 {
+		t.Fatal("delete did not wait for confirmation")
+	}
+	ui.deleteConfirm.Confirm()
+	if ui.service.Count() != 0 || ui.totalValue.Text != "0" {
+		t.Fatalf("confirmed delete did not update state: count=%d dashboard=%q", ui.service.Count(), ui.totalValue.Text)
+	}
+	if _, err := ui.service.Delete("student-42"); err == nil {
+		t.Fatal("deleted key remains in index")
+	}
+}
+
+func TestNavigationAndInsertValidation(t *testing.T) {
+	testApp := test.NewApp()
+	defer testApp.Quit()
+	window := test.NewWindow(widget.NewLabel("IndexVault test"))
+	ui := newDesktopUI(window, service.New())
+	for _, page := range navigationPages() {
+		test.Tap(ui.navigation[page.title])
+		if ui.activePage != page.title {
+			t.Fatalf("navigation button for %q selected %q", page.title, ui.activePage)
+		}
+	}
+	ui.navigate("Insert Record")
+	ui.insertKey.SetText("key")
+	test.Tap(ui.insertButton)
+	if ui.service.Count() != 0 || ui.insertStatus.Text == "" {
+		t.Fatal("invalid insertion was not rejected with feedback")
+	}
+	ui.insertKey.SetText("key")
+	ui.insertName.SetText("Name")
+	test.Tap(ui.insertClear)
+	if ui.insertKey.Text != "" || ui.insertName.Text != "" {
+		t.Fatal("clear button did not clear the form")
+	}
+}
