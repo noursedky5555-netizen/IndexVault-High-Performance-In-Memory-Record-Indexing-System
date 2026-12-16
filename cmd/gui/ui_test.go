@@ -20,7 +20,7 @@ func TestDesktopRecordWorkflow(t *testing.T) {
 	ui.insertKey.SetText("student-42")
 	ui.insertName.SetText("Alex")
 	ui.insertData.SetText("Computer science")
-	test.Tap(ui.insertButton)
+	ui.insertKey.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	if ui.service.Count() != 1 || ui.totalValue.Text != "1" {
 		t.Fatalf("insert did not update record count and dashboard: count=%d dashboard=%q", ui.service.Count(), ui.totalValue.Text)
 	}
@@ -58,7 +58,7 @@ func TestDesktopRecordWorkflow(t *testing.T) {
 
 	ui.navigate("Search Record")
 	ui.searchKey.SetText("student-42")
-	test.Tap(ui.searchButton)
+	ui.searchKey.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	if ui.searchStatus.Text == "" || ui.service.Stats().SuccessfulLookups != 1 {
 		t.Fatalf("search did not update result or statistics: %q %+v", ui.searchStatus.Text, ui.service.Stats())
 	}
@@ -73,7 +73,7 @@ func TestDesktopRecordWorkflow(t *testing.T) {
 
 	ui.navigate("Delete Record")
 	ui.deleteKey.SetText("student-42")
-	test.Tap(ui.deleteButton)
+	ui.deleteKey.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	if ui.deleteConfirm == nil || ui.service.Count() != 1 {
 		t.Fatal("delete did not wait for confirmation")
 	}
@@ -108,6 +108,12 @@ func TestNavigationAndInsertValidation(t *testing.T) {
 	test.Tap(ui.insertClear)
 	if ui.insertKey.Text != "" || ui.insertName.Text != "" {
 		t.Fatal("clear button did not clear the form")
+	}
+	ui.insertKey.SetText("key")
+	ui.insertName.SetText("Name")
+	ui.insertName.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnter})
+	if ui.service.Count() != 1 {
+		t.Fatal("Enter in the name field did not submit the insert form")
 	}
 }
 

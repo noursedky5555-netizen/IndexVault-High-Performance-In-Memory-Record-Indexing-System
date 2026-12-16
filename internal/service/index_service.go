@@ -16,6 +16,8 @@ import (
 
 var ErrInvalidInput = errors.New("key and name are required")
 
+const initialIndexCapacity = 16
+
 type Stats struct {
 	SuccessfulLookups int
 	FailedLookups     int
@@ -31,7 +33,7 @@ type IndexService struct {
 }
 
 func New() *IndexService {
-	return &IndexService{table: index.NewHashTable(8), storage: storage.New()}
+	return &IndexService{table: index.NewHashTable(initialIndexCapacity), storage: storage.New()}
 }
 
 func (s *IndexService) Insert(key, name, data string) (record.Record, error) {
@@ -142,7 +144,7 @@ func (s *IndexService) Clear() error {
 	defer s.mu.Unlock()
 	before := s.storage.All()
 	beforeStats := s.stats
-	s.table = index.NewHashTable(8)
+	s.table = index.NewHashTable(initialIndexCapacity)
 	s.storage.Clear()
 	s.stats = Stats{}
 	if err := s.persistLocked(); err != nil {

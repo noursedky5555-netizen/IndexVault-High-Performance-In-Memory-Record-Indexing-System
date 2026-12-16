@@ -9,7 +9,7 @@ IndexVault is a Go desktop application for in-memory record indexing (Chapter 10
 - Original navy-and-blue IndexVault wordmark and application icon
 - Custom Robin Hood open-addressed hash table using FNV-1a hashing
 - Unique-key insertion, indexed lookup, and backward-shift deletion
-- Dynamic resizing before the table exceeds 70% load
+- 16 initial hash slots, with automatic resizing before the table exceeds 70% load
 - Separate record storage with stable IDs and locations
 - Automatic JSON persistence in the current user's configuration folder
 - Live dashboard, record table, and slot-by-slot index visualization
@@ -25,6 +25,7 @@ go run ./cmd/gui
 
 The window contains Dashboard, Insert Record, Search Record, Delete Record, Records, Index Visualization, Benchmarks, and About screens. Insert, lookup, deletion, CSV operations, visualization, and measured benchmarks call the Go implementation directly.
 Records are saved after successful changes and restored when the GUI starts. On Windows, the data file is `%APPDATA%\IndexVault\records.json`; saved data includes record IDs while slot locations are rebuilt when reopened.
+Press Enter in the key or name fields to submit inserts, and in the search/delete key fields to run those actions. Pressing Enter in the additional-information field adds a line; Shift+Enter submits the record.
 
 ## Windows executable
 

@@ -112,6 +112,7 @@ func (ui *desktopUI) insertScreen() fyne.CanvasObject {
 		message.Text = ""
 		message.Refresh()
 	})
+	clear.Importance = widget.LowImportance
 	ui.insertClear = clear
 	insert := widget.NewButtonWithIcon("Insert record", theme.ContentAddIcon(), func() {
 		record, err := ui.service.Insert(key.Text, name.Text, data.Text)
@@ -127,7 +128,11 @@ func (ui *desktopUI) insertScreen() fyne.CanvasObject {
 		data.SetText("")
 		ui.refreshData()
 	})
+	insert.Importance = widget.HighImportance
 	ui.insertButton = insert
+	key.OnSubmitted = func(string) { insert.OnTapped() }
+	name.OnSubmitted = func(string) { insert.OnTapped() }
+	data.OnSubmitted = func(string) { insert.OnTapped() }
 	buttons := container.NewHBox(insert, clear)
 	form := container.NewVBox(
 		widget.NewLabelWithStyle("Record details", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
@@ -136,6 +141,7 @@ func (ui *desktopUI) insertScreen() fyne.CanvasObject {
 			widget.NewFormItem("Name", name),
 			widget.NewFormItem("Additional information", data),
 		),
+		widget.NewLabel("Enter submits from the key or name field. In the information box, use Shift+Enter to submit."),
 		buttons, message,
 	)
 	return pagePanel(container.NewMax(form))
@@ -159,12 +165,15 @@ func (ui *desktopUI) searchScreen() fyne.CanvasObject {
 		ui.report("Found record "+record.Key, true)
 		ui.refreshDashboard()
 	})
+	search.Importance = widget.HighImportance
 	ui.searchButton = search
+	key.OnSubmitted = func(string) { search.OnTapped() }
 	clear := widget.NewButton("Clear", func() {
 		key.SetText("")
 		message.Text = ""
 		message.Refresh()
 	})
+	clear.Importance = widget.LowImportance
 	ui.searchClear = clear
 	keyCard := pagePanel(container.NewVBox(
 		widget.NewLabelWithStyle("Find a record", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
@@ -206,6 +215,8 @@ func (ui *desktopUI) deleteScreen() fyne.CanvasObject {
 		}, ui.window)
 		ui.deleteConfirm.Show()
 	})
+	remove.Importance = widget.DangerImportance
+	key.OnSubmitted = func(string) { remove.OnTapped() }
 	ui.deleteButton = remove
 	return pagePanel(container.NewVBox(
 		widget.NewLabelWithStyle("Remove a record", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
@@ -237,6 +248,7 @@ func (ui *desktopUI) recordsScreen() fyne.CanvasObject {
 		ui.recordTable.Refresh()
 		ui.report("Record table refreshed", true)
 	})
+	refreshButton.Importance = widget.LowImportance
 	ui.recordRefresh = refreshButton
 	tableArea := container.NewBorder(
 		container.NewVBox(widget.NewLabelWithStyle("Current records", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
@@ -336,7 +348,7 @@ func (ui *desktopUI) aboutScreen() fyne.CanvasObject {
 	logo := brandLockup()
 	description := widget.NewLabel("A Go desktop application for indexing records in memory. A custom open-addressed table maps unique keys to record locations; the separate storage layer retains record details.")
 	description.Wrapping = fyne.TextWrapWord
-	algorithm := widget.NewLabel("Algorithms: FNV-1a hashing, Robin Hood displacement, resizing at a 70% load threshold, and backward-shift deletion. The core is shared by the GUI and optional CLI.")
+	algorithm := widget.NewLabel("Algorithms: FNV-1a hashing, Robin Hood displacement, and backward-shift deletion. The table starts with 16 slots and doubles automatically before exceeding a 70% load. The core is shared by the GUI and optional CLI.")
 	algorithm.Wrapping = fyne.TextWrapWord
 	team := widget.NewLabel("Team responsibilities\n1. Hash table and index structure\n2. Record storage\n3. Insertion and duplicate prevention\n4. Lookup\n5. Deletion and backward shifting\n6. Desktop GUI and user experience\n7. Integration, tests, benchmarks, and documentation")
 	team.Wrapping = fyne.TextWrapWord

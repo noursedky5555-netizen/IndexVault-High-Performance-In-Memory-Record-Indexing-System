@@ -37,6 +37,10 @@ func TestServiceInsertLookupDelete(t *testing.T) {
 
 func TestResizePreservesData(t *testing.T) {
 	s := service.New()
+	_, initialCapacity, _ := s.IndexMetrics()
+	if initialCapacity != 16 {
+		t.Fatalf("initial capacity=%d, want 16", initialCapacity)
+	}
 	for i := 0; i < 100; i++ {
 		if _, err := s.Insert(fmt.Sprintf("K%d", i), fmt.Sprintf("Name%d", i), "data"); err != nil {
 			t.Fatal(err)

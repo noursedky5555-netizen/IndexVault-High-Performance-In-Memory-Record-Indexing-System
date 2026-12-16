@@ -17,6 +17,7 @@ func (ui *desktopUI) benchmarkScreen() fyne.CanvasObject {
 	resultText.Wrapping = fyne.TextWrapWord
 	results := container.NewVBox()
 	runButton := widget.NewButton("Run lookup comparison", nil)
+	runButton.Importance = widget.HighImportance
 	ui.benchmarkRun = runButton
 	runButton.OnTapped = func() {
 		runButton.Disable()

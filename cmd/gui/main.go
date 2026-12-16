@@ -12,13 +12,13 @@ import (
 	"indexvault/internal/service"
 )
 
-//go:embed assets/indexvault-icon.svg
-var iconSVG []byte
+//go:embed assets/indexvault-icon.png
+var iconPNG []byte
 
 func main() {
 	a := app.NewWithID("edu.indexvault.app")
 	a.Settings().SetTheme(indexVaultTheme{})
-	a.SetIcon(fyne.NewStaticResource("indexvault-icon.svg", iconSVG))
+	a.SetIcon(fyne.NewStaticResource("indexvault-icon.png", iconPNG))
 
 	window := a.NewWindow("IndexVault")
 	window.Resize(fyne.NewSize(1120, 760))

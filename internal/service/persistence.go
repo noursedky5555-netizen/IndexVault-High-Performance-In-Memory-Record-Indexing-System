@@ -66,7 +66,7 @@ func NewPersistent(path string) (*IndexService, error) {
 	}
 
 	records := make([]record.Record, len(saved.Records))
-	table := index.NewHashTable(8)
+	table := index.NewHashTable(initialIndexCapacity)
 	seenIDs := make(map[int]struct{}, len(saved.Records))
 	for i, r := range saved.Records {
 		r.Key = strings.TrimSpace(r.Key)
@@ -155,7 +155,7 @@ func (s *IndexService) persistLocked() error {
 }
 
 func (s *IndexService) restoreLocked(records []record.Record) error {
-	table := index.NewHashTable(8)
+	table := index.NewHashTable(initialIndexCapacity)
 	restored := make([]record.Record, len(records))
 	for i, r := range records {
 		r.Location = i

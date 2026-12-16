@@ -33,7 +33,9 @@ func (indexVaultTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant
 	case theme.ColorNameButton, theme.ColorNameInputBackground:
 		return colorPaper
 	case theme.ColorNameHover:
-		return color.NRGBA{R: 232, G: 238, B: 244, A: 255}
+		return color.NRGBA{R: 222, G: 232, B: 243, A: 255}
+	case theme.ColorNamePressed:
+		return color.NRGBA{R: 205, G: 220, B: 238, A: 255}
 	case theme.ColorNameFocus:
 		return colorBlue
 	case theme.ColorNameSeparator:

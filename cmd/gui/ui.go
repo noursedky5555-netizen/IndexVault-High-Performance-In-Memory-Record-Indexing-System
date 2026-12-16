@@ -229,7 +229,7 @@ func pagePanel(content fyne.CanvasObject) *fyne.Container {
 }
 
 func brandLockup() fyne.CanvasObject {
-	icon := canvas.NewImageFromResource(fyne.NewStaticResource("indexvault-icon.svg", iconSVG))
+	icon := canvas.NewImageFromResource(fyne.NewStaticResource("indexvault-icon.png", iconPNG))
 	icon.FillMode = canvas.ImageFillContain
 	icon.SetMinSize(fyne.NewSize(48, 48))
 	wordmark := canvas.NewText("IndexVault", colorNavy)
