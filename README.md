@@ -9,6 +9,7 @@ IndexVault is a Go desktop application for in-memory record indexing (Chapter 10
 - Original navy-and-blue IndexVault wordmark and application icon
 - Custom Robin Hood open-addressed hash table using FNV-1a hashing
 - Unique-key insertion, indexed lookup, and backward-shift deletion
+- Delete-all action with a confirmation dialog and PIN `1234`
 - 16 initial hash slots, with automatic resizing as the next insertion reaches the 70% load threshold
 - Separate record IDs, storage locations, and hash-table slots
 - Automatic JSON persistence in the current user's configuration folder

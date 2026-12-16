@@ -26,26 +26,29 @@ type desktopUI struct {
 	navigation map[string]*widget.Button
 	activePage string
 
-	recordTable   *widget.Table
-	records       []record.Record
-	slotList      *widget.List
-	slots         []index.Slot
-	insertKey     *widget.Entry
-	insertName    *widget.Entry
-	insertData    *widget.Entry
-	insertButton  *widget.Button
-	insertClear   *widget.Button
-	insertStatus  *canvas.Text
-	searchKey     *widget.Entry
-	searchButton  *widget.Button
-	searchClear   *widget.Button
-	searchStatus  *canvas.Text
-	deleteKey     *widget.Entry
-	deleteButton  *widget.Button
-	deleteConfirm *dialog.ConfirmDialog
-	deleteStatus  *canvas.Text
-	recordRefresh *widget.Button
-	benchmarkRun  *widget.Button
+	recordTable    *widget.Table
+	records        []record.Record
+	slotList       *widget.List
+	slots          []index.Slot
+	insertKey      *widget.Entry
+	insertName     *widget.Entry
+	insertData     *widget.Entry
+	insertButton   *widget.Button
+	insertClear    *widget.Button
+	insertStatus   *canvas.Text
+	searchKey      *widget.Entry
+	searchButton   *widget.Button
+	searchClear    *widget.Button
+	searchStatus   *canvas.Text
+	deleteKey      *widget.Entry
+	deleteButton   *widget.Button
+	deleteConfirm  *dialog.ConfirmDialog
+	deleteStatus   *canvas.Text
+	clearAllButton *widget.Button
+	clearAllDialog *dialog.FormDialog
+	clearAllPIN    *widget.Entry
+	recordRefresh  *widget.Button
+	benchmarkRun   *widget.Button
 
 	totalValue     *widget.Label
 	capacityValue  *widget.Label

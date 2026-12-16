@@ -18,6 +18,8 @@ import (
 	"indexvault/internal/service"
 )
 
+const clearAllConfirmationPIN = "1234"
+
 func (ui *desktopUI) buildScreens() {
 	ui.pages["Dashboard"] = ui.dashboardScreen()
 	ui.pages["Insert Record"] = ui.insertScreen()
@@ -245,6 +247,9 @@ func (ui *desktopUI) recordsScreen() fyne.CanvasObject {
 
 	importButton := widget.NewButtonWithIcon("Import CSV", theme.FolderOpenIcon(), ui.openCSVImport)
 	exportButton := widget.NewButtonWithIcon("Export CSV", theme.DocumentSaveIcon(), ui.openCSVExport)
+	clearAllButton := widget.NewButtonWithIcon("Delete all records", theme.DeleteIcon(), ui.requestClearAll)
+	clearAllButton.Importance = widget.DangerImportance
+	ui.clearAllButton = clearAllButton
 	refreshButton := widget.NewButton("Refresh", func() {
 		ui.records = ui.service.Records()
 		ui.recordTable.Refresh()
@@ -256,10 +261,59 @@ func (ui *desktopUI) recordsScreen() fyne.CanvasObject {
 		container.NewVBox(
 			widget.NewLabelWithStyle("Current records", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 			widget.NewLabel("Record ID is assigned by the app. Storage location and hash-table slot are different; see Index Visualization for slots."),
-			container.NewHBox(importButton, exportButton, layout.NewSpacer(), refreshButton)),
+			container.NewHBox(importButton, exportButton, clearAllButton, layout.NewSpacer(), refreshButton)),
 		nil, nil, nil, ui.recordTable,
 	)
 	return pagePanel(tableArea)
+}
+
+func (ui *desktopUI) requestClearAll() {
+	count := ui.service.Count()
+	if count == 0 {
+		ui.report("There are no records to delete.", true)
+		return
+	}
+
+	pin := widget.NewPasswordEntry()
+	pin.SetPlaceHolder("Enter PIN 1234")
+	pin.Validator = func(value string) error {
+		if value != clearAllConfirmationPIN {
+			return errors.New("Enter PIN 1234 to delete all records.")
+		}
+		return nil
+	}
+	ui.clearAllPIN = pin
+	warning := widget.NewLabel(fmt.Sprintf(
+		"Are you sure? This permanently deletes all %d records, resets the index and lookup counts, and restarts record IDs. The PIN is an extra confirmation, not account security.",
+		count,
+	))
+	warning.Wrapping = fyne.TextWrapWord
+	ui.clearAllDialog = dialog.NewForm(
+		"Delete all records?",
+		"Delete all",
+		"Cancel",
+		[]*widget.FormItem{
+			widget.NewFormItem("", warning),
+			widget.NewFormItem("PIN", pin),
+		},
+		func(confirmed bool) {
+			if !confirmed {
+				return
+			}
+			if pin.Text != clearAllConfirmationPIN {
+				ui.report("Incorrect PIN. No records were deleted.", false)
+				return
+			}
+			if err := ui.service.Clear(); err != nil {
+				ui.report("Could not delete all records: "+err.Error(), false)
+				return
+			}
+			ui.refreshData()
+			ui.report("All records deleted. Index reset.", true)
+		},
+		ui.window,
+	)
+	ui.clearAllDialog.Show()
 }
 
 func (ui *desktopUI) openCSVImport() {

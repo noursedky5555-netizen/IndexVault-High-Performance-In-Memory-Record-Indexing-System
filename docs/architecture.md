@@ -20,6 +20,7 @@ If the app already has records, a new record can receive an ID such as `32`. Tha
 1. **Insert:** The service trims the outside of the key and checks that it is not empty or already in use. It stores the record, then adds the key and storage location to the hash table.
 2. **Search:** The table hashes the exact key text to find its starting slot. It checks nearby slots if there is a collision, then uses the saved location to retrieve the record.
 3. **Delete:** The table removes the key and shifts nearby entries back so searches still work. The record is removed from storage too.
+4. **Fresh start:** The Records screen has a delete-all button. It asks for confirmation and PIN `1234`, then clears records and lookup counts and resets IDs and table capacity. This fixed PIN is only an extra mistake-prevention step, not real account security.
 
 The table starts with 16 slots. When an insertion would make it 70% full, it doubles in size and moves the existing keys into the new table. This keeps the table from getting too crowded.
 

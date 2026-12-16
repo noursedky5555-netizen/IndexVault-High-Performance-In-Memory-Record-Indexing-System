@@ -161,6 +161,53 @@ func TestNumericKeysAreNotRecordIDsOrLocations(t *testing.T) {
 	}
 }
 
+func TestDeleteAllRequiresPINAndResetsApplication(t *testing.T) {
+	testApp := test.NewApp()
+	defer testApp.Quit()
+	window := test.NewWindow(widget.NewLabel("IndexVault test"))
+	svc := service.New()
+	if _, err := svc.Insert("first", "First", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Insert("second", "Second", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.Lookup("first"); err != nil {
+		t.Fatal(err)
+	}
+	ui := newDesktopUI(window, svc)
+
+	test.Tap(ui.clearAllButton)
+	if ui.clearAllDialog == nil || ui.service.Count() != 2 {
+		t.Fatal("delete-all should ask for confirmation before changing records")
+	}
+	ui.clearAllPIN.SetText("0000")
+	ui.clearAllDialog.Submit()
+	if ui.service.Count() != 2 {
+		t.Fatal("incorrect PIN deleted records")
+	}
+
+	ui.clearAllPIN.SetText(clearAllConfirmationPIN)
+	ui.clearAllDialog.Submit()
+	if ui.service.Count() != 0 || ui.totalValue.Text != "0" || ui.capacityValue.Text != "16" || ui.loadValue.Text != "0.0%" {
+		t.Fatalf("confirmed clear did not reset the dashboard: count=%d total=%q capacity=%q load=%q",
+			ui.service.Count(), ui.totalValue.Text, ui.capacityValue.Text, ui.loadValue.Text)
+	}
+	if stats := ui.service.Stats(); stats.SuccessfulLookups != 0 || stats.FailedLookups != 0 {
+		t.Fatalf("clear did not reset lookup statistics: %+v", stats)
+	}
+	if len(ui.records) != 0 || len(ui.service.IndexSlots()) != 16 {
+		t.Fatalf("clear did not refresh records and index: records=%d slots=%d", len(ui.records), len(ui.service.IndexSlots()))
+	}
+	next, err := ui.service.Insert("fresh", "Fresh start", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.ID != 1 {
+		t.Fatalf("record ID after a fresh start = %d, want 1", next.ID)
+	}
+}
+
 func containsCanvasObject(root, target fyne.CanvasObject) bool {
 	if root == target {
 		return true
