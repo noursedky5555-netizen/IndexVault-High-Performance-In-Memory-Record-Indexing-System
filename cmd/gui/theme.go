@@ -9,15 +9,15 @@ import (
 
 var (
 	colorNavy       = color.NRGBA{R: 20, G: 43, B: 74, A: 255}
-	colorBlue       = color.NRGBA{R: 109, G: 145, B: 184, A: 255}
-	colorBackground = color.NRGBA{R: 245, G: 247, B: 250, A: 255}
+	colorBlue       = color.NRGBA{R: 83, G: 119, B: 159, A: 255}
+	colorBackground = color.NRGBA{R: 244, G: 246, B: 249, A: 255}
 	colorPaper      = color.NRGBA{R: 255, G: 255, B: 255, A: 255}
-	colorText       = color.NRGBA{R: 43, G: 51, B: 61, A: 255}
-	colorMuted      = color.NRGBA{R: 112, G: 123, B: 135, A: 255}
-	colorBorder     = color.NRGBA{R: 221, G: 227, B: 233, A: 255}
-	colorSuccess    = color.NRGBA{R: 49, G: 118, B: 88, A: 255}
-	colorError      = color.NRGBA{R: 168, G: 73, B: 73, A: 255}
-	colorEmptySlot  = color.NRGBA{R: 229, G: 234, B: 239, A: 255}
+	colorText       = color.NRGBA{R: 32, G: 43, B: 58, A: 255}
+	colorMuted      = color.NRGBA{R: 83, G: 98, B: 117, A: 255}
+	colorBorder     = color.NRGBA{R: 202, G: 212, B: 224, A: 255}
+	colorSuccess    = color.NRGBA{R: 35, G: 101, B: 72, A: 255}
+	colorError      = color.NRGBA{R: 158, G: 55, B: 61, A: 255}
+	colorEmptySlot  = color.NRGBA{R: 226, G: 232, B: 239, A: 255}
 )
 
 type indexVaultTheme struct{}
@@ -33,9 +33,9 @@ func (indexVaultTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant
 	case theme.ColorNameButton, theme.ColorNameInputBackground:
 		return colorPaper
 	case theme.ColorNameHover:
-		return color.NRGBA{R: 222, G: 232, B: 243, A: 255}
+		return color.NRGBA{R: 226, G: 235, B: 245, A: 255}
 	case theme.ColorNamePressed:
-		return color.NRGBA{R: 205, G: 220, B: 238, A: 255}
+		return color.NRGBA{R: 210, G: 224, B: 239, A: 255}
 	case theme.ColorNameFocus:
 		return colorBlue
 	case theme.ColorNameSeparator:
