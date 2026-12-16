@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -22,10 +23,11 @@ type Stats struct {
 }
 
 type IndexService struct {
-	mu      sync.RWMutex
-	table   *index.HashTable
-	storage *storage.Storage
-	stats   Stats
+	mu              sync.RWMutex
+	table           *index.HashTable
+	storage         *storage.Storage
+	stats           Stats
+	persistencePath string
 }
 
 func New() *IndexService {
@@ -43,10 +45,17 @@ func (s *IndexService) Insert(key, name, data string) (record.Record, error) {
 	if _, found := s.table.Find(key); found {
 		return record.Record{}, index.ErrDuplicate
 	}
+	before := s.storage.All()
 	r := s.storage.Add(record.Record{Key: key, Name: name, Data: data})
 	if err := s.table.Insert(key, r.Location); err != nil {
 		if rollbackErr := s.storage.Delete(r.Location); rollbackErr != nil {
 			return record.Record{}, errors.Join(err, rollbackErr)
+		}
+		return record.Record{}, err
+	}
+	if err := s.persistLocked(); err != nil {
+		if rollbackErr := s.restoreLocked(before); rollbackErr != nil {
+			return record.Record{}, errors.Join(err, fmt.Errorf("restore in-memory records: %w", rollbackErr))
 		}
 		return record.Record{}, err
 	}
@@ -76,6 +85,7 @@ func (s *IndexService) Delete(key string) (record.Record, error) {
 	if !found {
 		return record.Record{}, index.ErrNotFound
 	}
+	before := s.storage.All()
 	r, err := s.storage.Get(location)
 	if err != nil {
 		return record.Record{}, err
@@ -84,6 +94,12 @@ func (s *IndexService) Delete(key string) (record.Record, error) {
 		return record.Record{}, index.ErrNotFound
 	}
 	if err := s.storage.Delete(location); err != nil {
+		return record.Record{}, err
+	}
+	if err := s.persistLocked(); err != nil {
+		if rollbackErr := s.restoreLocked(before); rollbackErr != nil {
+			return record.Record{}, errors.Join(err, fmt.Errorf("restore in-memory records: %w", rollbackErr))
+		}
 		return record.Record{}, err
 	}
 	return r, nil
@@ -121,12 +137,22 @@ func (s *IndexService) Stats() Stats {
 	return out
 }
 
-func (s *IndexService) Clear() {
+func (s *IndexService) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	before := s.storage.All()
+	beforeStats := s.stats
 	s.table = index.NewHashTable(8)
 	s.storage.Clear()
 	s.stats = Stats{}
+	if err := s.persistLocked(); err != nil {
+		if rollbackErr := s.restoreLocked(before); rollbackErr != nil {
+			return errors.Join(err, fmt.Errorf("restore in-memory records: %w", rollbackErr))
+		}
+		s.stats = beforeStats
+		return err
+	}
+	return nil
 }
 
 func (s *IndexService) ExportCSV(path string) error {

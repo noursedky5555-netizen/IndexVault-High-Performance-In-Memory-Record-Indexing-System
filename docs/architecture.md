@@ -13,6 +13,8 @@ The application uses a layered design:
 
 All data modifications pass through `IndexService`, keeping GUI and CLI behavior consistent with the core implementation. The desktop window is the primary interface; the terminal client is a fallback.
 
+The GUI uses `NewPersistent` to load and save versioned JSON in the user's configuration directory (`%APPDATA%\IndexVault\records.json` on Windows). Each successful insert, delete, or clear writes a temporary file, flushes it, then atomically replaces the data file. If a write fails, the operation is rolled back and the GUI reports the error. Startup validates saved data and rebuilds the hash table; record IDs are retained and runtime locations are compacted.
+
 The Fyne window uses a persistent navigation rail and content screens. Dashboard values and the occupancy diagram refresh from service snapshots. The records table is virtualized and backed by the current record snapshot; the slot inspector reads copied slot snapshots, including stored probe distances. Benchmark comparisons use `testing.Benchmark` and report measurements collected on the running machine.
 
-Original brand assets are maintained in `cmd/gui/assets/indexvault-logo.svg` and `cmd/gui/assets/indexvault-icon.svg`, embedded in the Go application at build time.
+Original brand assets are maintained in `cmd/gui/assets/indexvault-logo.svg` and `cmd/gui/assets/indexvault-icon.svg`. The multi-size `indexvault.ico` is embedded as a Windows executable resource alongside product metadata; the SVG icon is embedded in the Fyne window.

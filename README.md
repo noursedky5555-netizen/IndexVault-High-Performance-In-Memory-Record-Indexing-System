@@ -11,6 +11,7 @@ IndexVault is a Go desktop application for in-memory record indexing (Chapter 10
 - Unique-key insertion, indexed lookup, and backward-shift deletion
 - Dynamic resizing before the table exceeds 70% load
 - Separate record storage with stable IDs and locations
+- Automatic JSON persistence in the current user's configuration folder
 - Live dashboard, record table, and slot-by-slot index visualization
 - CSV import and export through native file dialogs
 - Runtime lookup comparison against Go map and linear search
@@ -23,6 +24,18 @@ go run ./cmd/gui
 ```
 
 The window contains Dashboard, Insert Record, Search Record, Delete Record, Records, Index Visualization, Benchmarks, and About screens. Insert, lookup, deletion, CSV operations, visualization, and measured benchmarks call the Go implementation directly.
+Records are saved after successful changes and restored when the GUI starts. On Windows, the data file is `%APPDATA%\IndexVault\records.json`; saved data includes record IDs while slot locations are rebuilt when reopened.
+
+## Windows executable
+
+The project includes the original SVG wordmark and a matching multi-size Windows icon. The icon and product details are embedded in the built executable.
+
+```powershell
+New-Item -ItemType Directory -Force dist | Out-Null
+go build -o .\dist\IndexVault.exe .\cmd\gui
+```
+
+The Fyne Windows desktop driver requires a 64-bit C compiler. See the MinGW-w64 setup below if `go build` reports a CGO compiler error. The ready-to-run executable is in `dist\IndexVault.exe`.
 
 Fyne uses native GLFW/OpenGL bindings on Windows. The application source and all core logic are Go; building its native desktop driver requires a working 64-bit C compiler for the bindings. With Scoop's MinGW-w64 installed, for example:
 

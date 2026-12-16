@@ -341,11 +341,13 @@ func (ui *desktopUI) aboutScreen() fyne.CanvasObject {
 	team := widget.NewLabel("Team responsibilities\n1. Hash table and index structure\n2. Record storage\n3. Insertion and duplicate prevention\n4. Lookup\n5. Deletion and backward shifting\n6. Desktop GUI and user experience\n7. Integration, tests, benchmarks, and documentation")
 	team.Wrapping = fyne.TextWrapWord
 	tech := widget.NewLabel("Built with Go, Fyne, and Go's testing and benchmarking tools.")
+	persistence := widget.NewLabel("Records are automatically saved to your user configuration folder and restored when IndexVault starts.")
 	return pagePanel(container.NewVBox(
 		logo,
 		widget.NewSeparator(),
 		widget.NewLabelWithStyle("Project", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		description,
+		persistence,
 		widget.NewLabelWithStyle("Implementation", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		algorithm,
 		widget.NewLabelWithStyle("Technology", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),

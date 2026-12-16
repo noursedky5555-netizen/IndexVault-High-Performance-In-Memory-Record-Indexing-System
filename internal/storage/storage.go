@@ -81,3 +81,18 @@ func (s *Storage) Clear() {
 	s.nextID = 0
 	s.count = 0
 }
+
+func (s *Storage) ReplaceAll(records []record.Record) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.records = make([]record.Record, len(records))
+	s.nextID = 0
+	s.count = len(records)
+	for i, r := range records {
+		r.Location = i
+		s.records[i] = r
+		if r.ID > s.nextID {
+			s.nextID = r.ID
+		}
+	}
+}

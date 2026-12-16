@@ -65,8 +65,11 @@ func main() {
 		case "stats":
 			fmt.Printf("%+v\n", svc.Stats())
 		case "clear":
-			svc.Clear()
-			fmt.Println("Index cleared")
+			if err := svc.Clear(); err != nil {
+				fmt.Println("Error:", err)
+			} else {
+				fmt.Println("Index cleared")
+			}
 		case "export":
 			fmt.Print("Path: ")
 			path, _ := reader.ReadString('\n')
